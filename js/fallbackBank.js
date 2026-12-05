@@ -32,7 +32,7 @@
     },
     nervous: {
       id: "nervous",
-      name: "Nervous System",
+      name: "Nervous System & Mind",
       region: "synapse",
       color: "#57d9d2",
       keywords: [
@@ -42,7 +42,9 @@
         "amygdala", "cortex", "lobe", "frontal", "parietal", "temporal", "occipital",
         "spinal cord", "cranial", "vagus", "sciatic", "reflex", "autonomic",
         "sympathetic", "parasympathetic", "central nervous", "peripheral nervous",
-        "action potential", "glial", "astrocyte", "schwann", "meninges", "csf"
+        "action potential", "glial", "astrocyte", "schwann", "meninges", "csf",
+        "mental health", "mental illness", "mental disorder", "cognition", "psychological",
+        "psychiatric", "anxiety", "depressive", "depression", "dsm", "serotonin", "dopamine"
       ]
     },
     respiratory: {

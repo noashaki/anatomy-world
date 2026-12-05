@@ -840,7 +840,122 @@
     return res.text;
   }
 
-  // Extract structured term-definition facts from freeform notes
+  // ================= SCIENTIFIC QUALITY & CONCEPT FILTERS =================
+  const INVALID_TERM_STARTERS = new Set([
+    "this", "that", "these", "those", "it", "its", "they", "them", "their", "we", "you", "our", "your",
+    "each", "every", "some", "many", "most", "all", "both", "few", "several", "other", "another",
+    "any", "no", "none", "neither", "either", "such", "same", "certain", "various", "different",
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "first", "second", "third",
+    "around", "about", "approximately", "nearly", "over", "under", "more", "less", "only", "just",
+    "for", "in", "on", "at", "to", "by", "with", "from", "of", "as", "into", "onto", "during", "after", "before",
+    "when", "where", "while", "if", "unless", "although", "though", "because", "since", "however",
+    "therefore", "thus", "hence", "also", "then", "still", "even", "there", "here", "which", "what", "who", "how", "why",
+    "note", "notes", "example", "examples", "eg", "ie", "see", "remember", "recall", "important", "key",
+    "review", "summary", "overview", "outline", "agenda", "objectives", "outcomes", "introduction",
+    "week", "lecture", "slide", "page", "chapter", "part", "section", "module", "unit", "topic", "figure", "fig", "table", "diagram"
+  ]);
+
+  const INVALID_EXACT_TERMS = new Set([
+    "type", "types", "kind", "kinds", "trait", "traits", "feature", "features", "characteristic", "characteristics",
+    "thing", "things", "factor", "factors", "point", "points", "step", "steps", "stage", "stages",
+    "group", "groups", "class", "classes", "category", "categories", "role", "roles", "function", "functions",
+    "process", "processes", "mechanism", "mechanisms", "effect", "effects", "change", "changes",
+    "result", "results", "level", "levels", "rate", "rates", "number", "amount", "ratio", "value",
+    "case", "cases", "way", "ways", "part", "parts", "area", "areas", "region", "regions", "zone", "zones",
+    "structure", "structures", "system", "systems", "organ", "organs", "cell", "cells", "tissue", "tissues",
+    "body", "human body", "for review", "study notes", "general anatomy", "mental", "health", "clinical",
+    "concept", "concepts", "definition", "definitions", "question", "questions", "answer", "answers"
+  ]);
+
+  const VAGUE_DEFINITION_PATTERNS = [
+    /^(?:also|too|instead|however|therefore|thus|similarly|likewise|in contrast|as shown|see above|see below|see diagram)\b/i,
+    /^(?:found|located)\s+in\s+(?:specific|certain|different|various|many|some)\s+(?:locations?|places?|areas?|parts?)/i,
+    /serves?\s+(?:individual|specific|different|various|certain|many)\s+functions?$/i,
+    /^(?:very\s+)?(?:important|essential|useful|helpful|common|relevant|needed)\s+(?:for|in|to)\s+(?:the\s+)?(?:body|humans?|life|health|exam|review)\.?$/i,
+    /\b(?:discussed|covered|mentioned|shown)\s+(?:in|above|below|earlier|later|class|lecture|slide)\b/i,
+    /^\d+\s*(?:in|out of|%|percent)\s+\d+/i
+  ];
+
+  const SCIENTIFIC_ROOT_REGEX =
+    /\b(?:oste|myo|cardio|neuro|hema|hemo|pulmo|nephro|hepato|gastro|derm|chondr|arthr|angio|vaso|enceph|cerebr|cerebell|medull|thalam|hypothalam|hippocamp|amygdal|cort|synap|axon|dendrit|myelin|ventricl|atri|aort|arter|vein|capillar|valv|mitral|tricuspid|alveol|bronch|trache|diaphragm|pleur|femur|tibia|fibula|humerus|radius|ulna|sternum|clavicl|scapul|patell|vertebr|cervical|thoracic|lumbar|sacr|pelv|crani|mandibl|sarcomer|actin|myosin|tendon|ligament|cartilag|perioste|marrow|bicep|tricep|quadricep|deltoid|glute|trapezi|isometric|isotonic|concentric|eccentric|flexion|extension|abduction|adduction|pronation|supination|proximal|distal|medial|lateral|anterior|posterior|superior|inferior|sagittal|coronal|transverse|homeostas|epitheli|connectiv|endocrin|pituitar|thyroid|adrenal|pancrea|hormon|insulin|glucagon|nephron|glomerul|epiderm|autonom|sympathet|parasympathet|vagus|sciatic|brachial|plexus|popliteal|reflex|receptor|enzyme|metabol|oxygen|co2|blood|heart|lung|brain|spine|spinal|muscle|bone|joint|nerve|gland|organ|membrane|protein|collagen|glucose|atp|calcium|sodium|potassium|mental|cogniti|psycholog|psychiatric|anxiety|depress|disorder|syndrome|dsm|neurotransmit|serotonin|dopamine|trauma|stress|inflammation|patholog|lesion|ischemi|edema|embol|thromb)/i;
+
+  const SCIENTIFIC_SUFFIX_REGEX =
+    /\b[a-z]{5,}(?:itis|osis|ectomy|otomy|plasty|scopy|pathy|algia|trophy|cyte|blast|clast|mere|lemma|plasm|lysis|genesis|stasis|tropin|crine|ceptor|philia|penia|rrhea|spasm|plegia|esthesia|kinesia)\b/i;
+
+  function isValidScientificTerm(rawTerm) {
+    const term = cleanText(rawTerm || "").replace(/^[-–—:•*]+|[-–—:•*.,;!?]+$/g, "").trim();
+    if (!term || term.length < 3 || term.length > 56) return false;
+    // Reject terms with digits-only, URLs, citations like (WHO, 2022), or weird punctuation
+    if (/^\d+/.test(term) || /\d{4}/.test(term) || /https?:|www\.|[?!=;{}[\]]/.test(term)) return false;
+    // Reject terms containing verbs or relative/subordinate clause words (sentences mistakenly grabbed as a term)
+    if (/\b(?:is|are|was|were|has|have|had|can|could|will|would|should|may|might|does|do|did|being|been|where|when|while|which|that|who|whose|because|although|since|until|unless|without|causing|leading|resulting)\b/i.test(term)) {
+      return false;
+    }
+
+    const words = term.split(/\s+/);
+    if (words.length > 5) return false;
+
+    const lower = term.toLowerCase();
+    if (INVALID_EXACT_TERMS.has(lower)) return false;
+
+    const firstWord = words[0].toLowerCase().replace(/[^a-z]/g, "");
+    if (!firstWord || INVALID_TERM_STARTERS.has(firstWord)) return false;
+
+    const lastWord = words[words.length - 1].toLowerCase().replace(/[^a-z]/g, "");
+    if (["of", "in", "on", "to", "for", "with", "and", "or", "by", "from", "the", "a", "an"].includes(lastWord)) {
+      return false;
+    }
+
+    // Must contain at least one alphabetic word of length >= 3
+    if (!words.some((w) => /^[a-zA-Z-]{3,}$/.test(w))) return false;
+
+    return true;
+  }
+
+  function isValidScientificDefinition(rawDef, term) {
+    const def = cleanText(rawDef || "");
+    if (def.length < 26 || def.length > 360) return false;
+    if (!isReadableText(def)) return false;
+
+    for (const pat of VAGUE_DEFINITION_PATTERNS) {
+      if (pat.test(def)) return false;
+    }
+
+    // Must have enough meaningful non-stopword content
+    const contentWords = tokenizeWords(def);
+    if (contentWords.length < 4) return false;
+
+    // Must contain at least one scientific/domain signal in either the term or definition
+    const combined = `${term} ${def}`;
+    const hasScienceSignal =
+      SCIENTIFIC_ROOT_REGEX.test(combined) ||
+      SCIENTIFIC_SUFFIX_REGEX.test(combined) ||
+      classifySystem(combined) !== "general";
+    if (!hasScienceSignal) return false;
+
+    return true;
+  }
+
+  function scoreScientificFact(fact) {
+    const combined = `${fact.term} ${fact.definition}`;
+    let score = 0;
+    if (fact.sourceKind === "colon") score += 6;
+    else if (fact.sourceKind === "slide") score += 5;
+    else score += 2;
+
+    if (SCIENTIFIC_ROOT_REGEX.test(fact.term) || SCIENTIFIC_SUFFIX_REGEX.test(fact.term)) score += 6;
+    if (SCIENTIFIC_ROOT_REGEX.test(fact.definition)) score += 4;
+    if (classifySystem(combined) !== "general") score += 3;
+
+    // Ideal definition length is specific and concise (40-180 chars)
+    if (fact.definition.length >= 40 && fact.definition.length <= 190) score += 3;
+    // Penalize definitions starting with ambiguous pronouns
+    if (/^(?:it|they|them|this|that|these|those)\b/i.test(fact.definition)) score -= 4;
+
+    return score;
+  }
+
+  // Extract structured, scientifically meaningful term-definition facts from notes
   function extractFactsFromNotes(rawText) {
     const lines = (rawText || "")
       .replace(/\r\n/g, "\n")
@@ -853,10 +968,32 @@
     const seenTerms = new Set();
 
     const VERB_PATTERN =
-      /^(?:The\s+)?([A-Za-z][a-zA-Z0-9\s()/-]{2,48}?)\s+(is|are|consists of|contains|connects|attaches|pumps|carries|controls|regulates|coordinates|produces|secretes|protects|separates|divides|forms|enables|allows|supplies|innervates|prevents|reduces|increases|transports|filters|absorbs|supports|stabilizes|maintains|receives|delivers|triggers|stores|releases|transmits|wraps|lines|surrounds|covers|serves as|acts as|helps)\s+(.{12,})$/i;
+      /^(?:The\s+)?([A-Za-z][a-zA-Z0-9\s()/-]{2,46}?)\s+(is|are|consists of|contains|connects|attaches|pumps|carries|controls|regulates|coordinates|produces|secretes|protects|separates|divides|forms|enables|supplies|innervates|prevents|reduces|increases|transports|filters|absorbs|supports|stabilizes|maintains|receives|delivers|triggers|stores|releases|transmits|wraps|lines|surrounds|covers|characterised by|characterized by|refers to|defined as)\s+(.{18,})$/i;
 
-    // Also track slide-style sections: "## Topic Heading" followed by descriptive bullet lines
     const headingBuffers = {};
+
+    function tryAddFact(rawTerm, rawDef, heading, sourceLine, sourceKind) {
+      const term = cleanText(rawTerm).replace(/^(?:the|a|an)\s+/i, "").trim();
+      const definition = cleanText(rawDef);
+      if (!isValidScientificTerm(term)) return false;
+      if (!isValidScientificDefinition(definition, term)) return false;
+
+      const normKey = term.toLowerCase();
+      if (seenTerms.has(normKey)) return false;
+      seenTerms.add(normKey);
+
+      const fact = {
+        term,
+        definition,
+        heading: heading || "Study Notes",
+        system: classifySystem(`${heading || ""} ${term} ${definition}`),
+        sourceLine: cleanText(sourceLine),
+        sourceKind
+      };
+      fact.qualityScore = scoreScientificFact(fact);
+      facts.push(fact);
+      return true;
+    }
 
     for (const rawLine of lines) {
       if (/^#{1,6}\s+/.test(rawLine)) {
@@ -867,103 +1004,65 @@
         continue;
       }
 
-      // Skip standalone markdown image lines from text parsing (handled by image extractor)
       if (/^!\[[^\]]*\]\([^)]+\)$/.test(rawLine)) continue;
 
       const line = rawLine.replace(/^[-*•▪◦●\d.)]+\s+/, "").trim();
       if (line.length < 18) continue;
       if (!isReadableText(line)) continue;
 
-      // Pattern 1: "Term: Definition" or "Term - Definition" or "Term — Definition"
-      const colonMatch = line.match(/^([^:–—.!?]{2,60}?)\s*(?::|—|–|\s-\s)\s+(.{12,})$/);
+      // Pattern 1: "Term: Definition" or "Term — Definition" or "Term - Definition"
+      const colonMatch = line.match(/^([^:–—.!?]{3,56}?)\s*(?::|—|–|\s-\s)\s+(.{18,})$/);
       if (colonMatch) {
-        const term = cleanText(colonMatch[1]).replace(/^(the|a|an)\s+/i, "").trim();
-        const definition = cleanText(colonMatch[2]);
-        const words = term.split(/\s+/);
-        if (words.length <= 7 && term.length >= 3 && !seenTerms.has(term.toLowerCase())) {
-          seenTerms.add(term.toLowerCase());
-          facts.push({
-            term,
-            definition,
-            heading: currentHeading,
-            system: classifySystem(`${currentHeading} ${term} ${definition}`),
-            sourceLine: cleanText(line)
-          });
+        if (tryAddFact(colonMatch[1], colonMatch[2], currentHeading, line, "colon")) {
+          continue;
         }
-        continue;
       }
 
-      // Otherwise split multi-sentence paragraphs into individual sentences so each fact is captured
+      // Pattern 2: Individual sentences with explicit scientific subject + defining verb
       const sentences = line
         .split(/(?<=[.!?])\s+/)
         .map((s) => s.trim())
-        .filter((s) => s.length >= 18);
+        .filter((s) => s.length >= 24);
 
       let matchedInLine = false;
       for (const sent of sentences) {
-        let term = null;
-        let definition = null;
         const verbMatch = sent.match(VERB_PATTERN);
         if (verbMatch) {
-          term = cleanText(verbMatch[1]);
-          definition = cleanText(verbMatch[2] + " " + verbMatch[3]);
+          const added = tryAddFact(
+            verbMatch[1],
+            verbMatch[2] + " " + verbMatch[3],
+            currentHeading,
+            sent,
+            "sentence"
+          );
+          if (added) matchedInLine = true;
         } else {
-          const boldMatch = sent.match(/\*\*([^*]{2,45})\*\*/);
+          const boldMatch = sent.match(/\*\*([^*]{3,45})\*\*/);
           if (boldMatch) {
-            term = cleanText(boldMatch[1]);
-            definition = cleanText(sent);
+            const added = tryAddFact(boldMatch[1], sent, currentHeading, sent, "bold");
+            if (added) matchedInLine = true;
           }
-        }
-
-        if (term && definition) {
-          term = term.replace(/^(the|a|an)\s+/i, "").trim();
-          const words = term.split(/\s+/);
-          if (words.length > 7 || term.length < 3) continue;
-          const normKey = term.toLowerCase();
-          if (seenTerms.has(normKey)) continue;
-          seenTerms.add(normKey);
-          matchedInLine = true;
-
-          facts.push({
-            term,
-            definition,
-            heading: currentHeading,
-            system: classifySystem(`${currentHeading} ${term} ${definition}`),
-            sourceLine: cleanText(sent)
-          });
         }
       }
 
-      // Capture bullet/body lines under lecture slide headings as fallback slide facts
-      if (!matchedInLine && currentHeading && currentHeading !== "General Anatomy") {
+      // Capture bullet/body lines under valid scientific slide headings
+      if (!matchedInLine && currentHeading && isValidScientificTerm(currentHeading)) {
         if (!headingBuffers[currentHeading]) headingBuffers[currentHeading] = [];
-        if (headingBuffers[currentHeading].length < 3) {
+        if (headingBuffers[currentHeading].length < 3 && !/^e\.g\.|^for example/i.test(line)) {
           headingBuffers[currentHeading].push(cleanText(line));
         }
       }
     }
 
-    // Turn lecture-slide heading + bullet blocks into structured facts (great for university slide PDFs!)
-    const ignoredHeadings = /^(week\s*\d+|lecture\s*\d+|objectives|learning outcomes|overview|outline|summary|references|questions|agenda|introduction|contents?)$/i;
+    // Turn valid lecture-slide heading + bullet blocks into crisp facts
     for (const [heading, bullets] of Object.entries(headingBuffers)) {
       if (!bullets || bullets.length === 0) continue;
-      const cleanHeading = heading.replace(/^(the|a|an)\s+/i, "").trim();
-      const words = cleanHeading.split(/\s+/);
-      if (words.length > 6 || cleanHeading.length < 3 || ignoredHeadings.test(cleanHeading)) continue;
-      const normKey = cleanHeading.toLowerCase();
-      if (seenTerms.has(normKey)) continue;
       const combined = bullets.join("; ");
-      if (combined.length < 22) continue;
-      seenTerms.add(normKey);
-      facts.push({
-        term: cleanHeading,
-        definition: combined,
-        heading: cleanHeading,
-        system: classifySystem(`${cleanHeading} ${combined}`),
-        sourceLine: `${cleanHeading}: ${combined}`
-      });
+      tryAddFact(heading, combined, heading, `${heading}: ${combined}`, "slide");
     }
 
+    // Sort highest scientific quality first so the clearest, most valuable concepts appear first in-game
+    facts.sort((a, b) => (b.qualityScore || 0) - (a.qualityScore || 0));
     return facts;
   }
 
@@ -993,7 +1092,7 @@
   }
 
   function scoreImageMatch(question, img) {
-    const qTokens = new Set(tokenizeWords(`${question.topic} ${question.prompt} ${question.sourceSnippet || ""}`));
+    const qTokens = new Set(tokenizeWords(`${question.topic} ${question.sourceSnippet || ""}`));
     const imgTokens = tokenizeWords(`${img.caption} ${img.name} ${img.context || ""} ${img.heading || ""}`);
     let score = 0;
 
@@ -1001,14 +1100,20 @@
     const topicLower = (question.topic || "").toLowerCase();
     const imgAll = `${img.caption} ${img.name} ${img.context || ""}`.toLowerCase();
     if (topicLower.length >= 4 && imgAll.includes(topicLower)) {
-      score += 10;
+      score += 12;
     }
 
+    // Count distinct overlapping specific tokens (ignore generic words)
+    const matchedTokens = new Set();
     for (const tok of imgTokens) {
-      if (qTokens.has(tok)) score += 3;
+      if (qTokens.has(tok) && !matchedTokens.has(tok)) {
+        matchedTokens.add(tok);
+        score += 4;
+      }
     }
 
-    if (img.system && question.system && img.system === question.system && img.system !== "general") {
+    // Only allow a system bonus if there is ALREADY a real lexical match
+    if (score > 0 && img.system && question.system && img.system === question.system && img.system !== "general") {
       score += 2;
     }
 
@@ -1028,6 +1133,7 @@
         const cleanItem = cleanText(item);
         if (
           cleanItem &&
+          isValidScientificTerm(cleanItem) &&
           cleanItem.toLowerCase() !== answerLabel.toLowerCase() &&
           !distractors.some((d) => d.toLowerCase() === cleanItem.toLowerCase())
         ) {
@@ -1050,7 +1156,7 @@
       system,
       difficulty: idx < 3 ? "novice" : "adept",
       npcIntro: pickIntro(system, idx),
-      prompt: "Examine this diagram from your study notes. Which anatomical structure or topic does it illustrate?",
+      prompt: "Examine this diagram from your study notes. Which anatomical structure or concept does it illustrate?",
       options,
       correctIndex,
       hint: buildHintForTerm(answerLabel, system),
@@ -1062,7 +1168,7 @@
     };
   }
 
-  // Attach study images to matching questions and ensure EVERY uploaded image appears in at least one question
+  // Attach study images strictly to genuinely matching questions (never mismatch unrelated diagrams!)
   function attachImagesToQuestions(questions, studyImages, onLog) {
     const log = onLog || function () {};
     if (!studyImages || studyImages.length === 0) return questions;
@@ -1078,16 +1184,15 @@
       }
     }
 
-    // Pass 2: Match each question to the highest-scoring study image
+    // Pass 2: Match each question ONLY when the diagram genuinely shares topic/domain keywords (score >= 8)
     for (const q of updated) {
       if (q.imageUrl) continue;
       let bestImg = null;
       let bestScore = 0;
       for (const img of studyImages) {
         const sc = scoreImageMatch(q, img);
-        // Slightly prefer images not yet shown so all uploaded diagrams get representation
-        const adjusted = sc + (usedImageIds.has(img.id) ? 0 : 1.5);
-        if (sc >= 3 && adjusted > bestScore) {
+        const adjusted = sc + (usedImageIds.has(img.id) ? 0 : 1);
+        if (sc >= 8 && adjusted > bestScore) {
           bestScore = adjusted;
           bestImg = img;
         }
@@ -1099,21 +1204,15 @@
       }
     }
 
-    // Pass 3: For any remaining unattached images, either attach to a same-system question or create a visual question
+    // Pass 3: For remaining images that have a real scientific label (not generic "Week 12" or "Page 3"),
+    // create a dedicated visual identification question — never force-attach an unrelated diagram!
     const allTerms = updated.map((q) => q.topic);
     let extraCount = 0;
     for (let i = 0; i < studyImages.length; i++) {
       const img = studyImages[i];
       if (usedImageIds.has(img.id)) continue;
 
-      const candidate = updated.find(
-        (q) => !q.imageUrl && (q.system === img.system || img.system === "general")
-      );
-      if (candidate && /^PDF Diagram|^Study Diagram/i.test(img.caption)) {
-        candidate.imageUrl = img.dataUrl;
-        candidate.imageCaption = img.caption;
-        usedImageIds.add(img.id);
-      } else {
+      if (isValidScientificTerm(img.caption) && !/^PDF (?:Diagram|Slide)|^Study Diagram|^Page\s+\d+|^Slide\s+\d+/i.test(img.caption)) {
         updated.unshift(buildVisualQuestionForImage(img, studyImages, allTerms, extraCount));
         usedImageIds.add(img.id);
         extraCount++;
@@ -1121,7 +1220,9 @@
     }
 
     const withImgCount = updated.filter((q) => Boolean(q.imageUrl)).length;
-    log(`Linked ${usedImageIds.size} study diagram(s) across ${withImgCount} in-game encounter(s).`);
+    if (withImgCount > 0) {
+      log(`Matched ${usedImageIds.size} study diagram(s) to ${withImgCount} relevant encounter(s).`);
+    }
     return updated;
   }
 
@@ -1184,6 +1285,7 @@
           for (const item of shuffleArray(arr)) {
             if (distractors.length >= 3) break;
             if (
+              isValidScientificTerm(item) &&
               item.toLowerCase() !== fact.term.toLowerCase() &&
               !distractors.some((d) => d.toLowerCase() === item.toLowerCase())
             ) {
@@ -1201,10 +1303,17 @@
         const correctIndex = options.indexOf(fact.term);
 
         const safeRegex = new RegExp("\\b" + fact.term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "gi");
-        let cleanDef = fact.definition.replace(safeRegex, "this structure");
-        cleanDef = cleanDef.replace(/^(is|are)\s+/i, "");
+        let cleanDef = fact.definition.replace(safeRegex, "this concept");
+        cleanDef = cleanDef.replace(/^(?:is|are|refers to|defined as)\s+/i, "");
         cleanDef = cleanDef.charAt(0).toLowerCase() + cleanDef.slice(1);
         cleanDef = cleanDef.replace(/\.$/, "");
+
+        const isCondition = /\b(?:disorder|syndrome|illness|disease|state|contraction|reflex|response|health|wellbeing)\b/i.test(
+          `${fact.term} ${cleanDef}`
+        );
+        const promptStem = isCondition
+          ? `Which concept or condition is described as ${truncate(cleanDef, 175)}?`
+          : `Which anatomical structure or physiological concept is described as ${truncate(cleanDef, 175)}?`;
 
         return {
           id: "note-" + hashString(fact.term + idx),
@@ -1212,7 +1321,7 @@
           system: fact.system,
           difficulty,
           npcIntro: pickIntro(fact.system, idx),
-          prompt: `According to your study codex, which anatomical structure or concept is described as: ${truncate(cleanDef, 170)}?`,
+          prompt: promptStem,
           options,
           correctIndex,
           hint: buildHintForTerm(fact.term, fact.system),
@@ -1306,9 +1415,10 @@ Analyze the student's study notes (and any attached diagrams) below and return O
 }
 
 Rules:
-- Generate between 10 and 20 high-quality questions covering the breadth of the provided notes and images.
+- Generate between 10 and 20 high-quality, self-contained scientific questions testing real anatomical, physiological, or clinical understanding—NEVER trivial wording trivia, pronoun references ("each type", "this trait"), or course logistics ("Week 12", "For Review").
+- Every question must be unambiguously answerable by someone who knows the subject, even without seeing the exact sentence phrasing in the notes.
 - Randomize which index (0-3) is correct across questions.
-- Make all 4 options plausible, similar in length, and clearly distinct.
+- Make all 4 options plausible scientific terms/statements of similar length and category.
 - Do not include the answer verbatim inside the prompt.
 - Categorize each question into the closest system: skeletal, circulatory, nervous, respiratory, muscular, or general.
 ${imgManifest}
