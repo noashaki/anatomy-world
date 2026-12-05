@@ -497,21 +497,55 @@ button, input, select, textarea {
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 128px;
+  max-height: 210px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   font-size: 0.82rem;
 }
 
 .deck-preview-list li {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
   gap: 8px;
-  padding: 5px 8px;
-  border-radius: 7px;
+  padding: 7px 9px;
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(160, 195, 215, 0.1);
+}
+
+.deck-preview-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.deck-preview-topic {
+  margin-bottom: 2px;
+}
+
+.deck-preview-prompt {
+  color: #b7cad8;
+  font-size: 0.77rem;
+  line-height: 1.35;
+}
+
+.deck-remove-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffb0ba;
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  flex-shrink: 0;
+  font-size: 11px;
+}
+
+.deck-remove-btn:hover {
+  background: var(--crimson);
+  color: #fff;
 }
 
 .error-banner {

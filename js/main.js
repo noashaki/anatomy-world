@@ -288,6 +288,43 @@
     analysisLog.scrollTop = analysisLog.scrollHeight;
   }
 
+  function renderDeckPreview() {
+    if (!preparedDeck) return;
+    deckPreviewTitle.textContent = preparedDeck.deckName;
+    const withImgs = preparedDeck.questions.filter((q) => Boolean(q.imageUrl)).length;
+    const imgBadge = withImgs ? ` • ${withImgs} with Diagrams` : "";
+    deckPreviewCount.textContent = `${preparedDeck.questions.length} Questions${imgBadge}`;
+    deckPreviewList.innerHTML = "";
+
+    preparedDeck.questions.forEach((q, idx) => {
+      const li = document.createElement("li");
+      li.className = "deck-preview-row";
+      const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
+      const icon = q.imageUrl ? "🖼 " : "";
+
+      const textWrap = document.createElement("div");
+      textWrap.className = "deck-preview-text";
+      textWrap.innerHTML = `<div class="deck-preview-topic">${icon}<strong>${escapeHtml(q.topic)}</strong> <span class="muted">• ${escapeHtml(sysName)}</span></div><div class="deck-preview-prompt">${escapeHtml(q.prompt)}</div>`;
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "deck-remove-btn";
+      delBtn.title = "Remove this question";
+      delBtn.setAttribute("aria-label", `Remove question about ${q.topic}`);
+      delBtn.textContent = "✕";
+      delBtn.addEventListener("click", () => {
+        preparedDeck.questions.splice(idx, 1);
+        renderDeckPreview();
+      });
+
+      li.appendChild(textWrap);
+      li.appendChild(delBtn);
+      deckPreviewList.appendChild(li);
+    });
+
+    btnEnterWorld.disabled = preparedDeck.questions.length === 0;
+  }
+
   btnAnalyze.addEventListener("click", async () => {
     setupError.hidden = true;
     analysisBox.hidden = false;
@@ -308,23 +345,7 @@
       });
 
       preparedDeck = deck;
-      deckPreviewTitle.textContent = deck.deckName;
-      const imgBadge = deck.imageCount ? ` • ${deck.imageCount} Diagrams` : "";
-      deckPreviewCount.textContent = `${deck.questions.length} Questions${imgBadge}`;
-      deckPreviewList.innerHTML = "";
-
-      for (const q of deck.questions.slice(0, 12)) {
-        const li = document.createElement("li");
-        const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
-        const icon = q.imageUrl ? "🖼 " : "";
-        li.innerHTML = `<span>${icon}${escapeHtml(q.topic)}</span><span class="muted">${escapeHtml(sysName)}</span>`;
-        deckPreviewList.appendChild(li);
-      }
-      if (deck.questions.length > 12) {
-        const more = document.createElement("li");
-        more.innerHTML = `<span class="muted">+ ${deck.questions.length - 12} more concepts mapped to villages &amp; shrines...</span>`;
-        deckPreviewList.appendChild(more);
-      }
+      renderDeckPreview();
 
       deckPreview.hidden = false;
       agentStatusPill.textContent =
