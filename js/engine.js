@@ -135,7 +135,20 @@
       if (!this.state) return;
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
-      } catch (_) {}
+      } catch (_) {
+        // If embedded study images exceed localStorage quota, save a lightweight copy without large data URLs
+        try {
+          const lightQuestionMap = {};
+          for (const [id, q] of Object.entries(this.state.questionMap || {})) {
+            if (q && q.imageUrl && q.imageUrl.startsWith("data:") && q.imageUrl.length > 40000) {
+              lightQuestionMap[id] = { ...q, imageUrl: null };
+            } else {
+              lightQuestionMap[id] = q;
+            }
+          }
+          localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, questionMap: lightQuestionMap }));
+        } catch (_) {}
+      }
     }
 
     startLoop() {

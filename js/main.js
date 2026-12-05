@@ -7,6 +7,11 @@
   const dropZone = document.getElementById("drop-zone");
   const fileInput = document.getElementById("file-input");
   const fileStatus = document.getElementById("file-status");
+  const attachedImagesSection = document.getElementById("attached-images-section");
+  const attachedImagesCount = document.getElementById("attached-images-count");
+  const attachedImagesGrid = document.getElementById("attached-images-grid");
+  const btnAddMoreImages = document.getElementById("btn-add-more-images");
+  const imageOnlyInput = document.getElementById("image-only-input");
   const notesTextarea = document.getElementById("notes-textarea");
   const btnLoadSample = document.getElementById("btn-load-sample");
   const aiProvider = document.getElementById("ai-provider");
@@ -54,8 +59,12 @@
   const encQuestionView = document.getElementById("enc-question-view");
   const qSystemPill = document.getElementById("q-system-pill");
   const qSourcePill = document.getElementById("q-source-pill");
+  const qImagePill = document.getElementById("q-image-pill");
   const qDiffPill = document.getElementById("q-diff-pill");
   const qNpcIntro = document.getElementById("q-npc-intro");
+  const qImageWrap = document.getElementById("q-image-wrap");
+  const qImageEl = document.getElementById("q-image-el");
+  const btnZoomQImage = document.getElementById("btn-zoom-q-image");
   const qPrompt = document.getElementById("q-prompt");
   const qHintBox = document.getElementById("q-hint-box");
   const qHintText = document.getElementById("q-hint-text");
@@ -80,8 +89,15 @@
   const btnVictoryContinue = document.getElementById("btn-victory-continue");
   const btnVictoryNewNotes = document.getElementById("btn-victory-new-notes");
 
+  // DOM Elements — Lightbox
+  const imageLightbox = document.getElementById("image-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxCaption = document.getElementById("lightbox-caption");
+  const btnCloseLightbox = document.getElementById("btn-close-lightbox");
+
   // State
   let uploadedFileName = null;
+  let attachedImages = [];
   let preparedDeck = null;
   let activeEncounter = null;
 
@@ -128,27 +144,129 @@
   dropZone.addEventListener("drop", (e) => {
     e.preventDefault();
     dropZone.classList.remove("dragover");
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelection(e.dataTransfer.files[0]);
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFilesSelection(Array.from(e.dataTransfer.files));
     }
   });
 
   fileInput.addEventListener("change", () => {
-    if (fileInput.files && fileInput.files[0]) {
-      handleFileSelection(fileInput.files[0]);
+    if (fileInput.files && fileInput.files.length > 0) {
+      handleFilesSelection(Array.from(fileInput.files));
+      fileInput.value = "";
     }
   });
 
-  async function handleFileSelection(file) {
+  btnAddMoreImages.addEventListener("click", () => imageOnlyInput.click());
+  imageOnlyInput.addEventListener("change", () => {
+    if (imageOnlyInput.files && imageOnlyInput.files.length > 0) {
+      handleFilesSelection(Array.from(imageOnlyInput.files));
+      imageOnlyInput.value = "";
+    }
+  });
+
+  // Allow pasting images/screenshots (Cmd+V / Ctrl+V) directly on the setup screen
+  window.addEventListener("paste", async (e) => {
+    if (setupScreen.hidden || !e.clipboardData) return;
+    const items = Array.from(e.clipboardData.items || []);
+    const imgFiles = [];
+    for (const item of items) {
+      if (item.type && item.type.startsWith("image/")) {
+        const f = item.getAsFile();
+        if (f) imgFiles.push(f);
+      }
+    }
+    if (imgFiles.length > 0) {
+      e.preventDefault();
+      await handleFilesSelection(imgFiles);
+    }
+  });
+
+  function renderAttachedImagesGallery() {
+    attachedImagesCount.textContent = String(attachedImages.length);
+    attachedImagesSection.hidden = attachedImages.length === 0;
+    attachedImagesGrid.innerHTML = "";
+
+    attachedImages.forEach((img, idx) => {
+      const card = document.createElement("div");
+      card.className = "attached-img-card";
+
+      const thumb = document.createElement("img");
+      thumb.className = "attached-img-thumb";
+      thumb.src = img.dataUrl;
+      thumb.alt = img.caption || "Study diagram";
+      thumb.title = "Click to zoom";
+      thumb.addEventListener("click", () => openImageLightbox(img.dataUrl, img.caption));
+
+      const captionInput = document.createElement("input");
+      captionInput.type = "text";
+      captionInput.className = "attached-img-caption";
+      captionInput.value = img.caption || "";
+      captionInput.placeholder = "Diagram label...";
+      captionInput.title = "Edit diagram topic / label";
+      captionInput.addEventListener("input", () => {
+        img.caption = captionInput.value.trim() || img.name;
+        img.system = AW.NoteAnalyzer.classifySystem(`${img.caption} ${img.context || ""}`);
+      });
+
+      const removeBtn = document.createElement("button");
+      removeBtn.type = "button";
+      removeBtn.className = "attached-img-remove";
+      removeBtn.textContent = "✕";
+      removeBtn.title = "Remove diagram";
+      removeBtn.addEventListener("click", () => {
+        attachedImages.splice(idx, 1);
+        renderAttachedImagesGallery();
+      });
+
+      card.appendChild(thumb);
+      card.appendChild(captionInput);
+      card.appendChild(removeBtn);
+      attachedImagesGrid.appendChild(card);
+    });
+  }
+
+  async function handleFilesSelection(files) {
     setupError.hidden = true;
-    try {
-      const text = await AW.NoteAnalyzer.extractTextFromFile(file);
-      notesTextarea.value = text;
-      uploadedFileName = file.name;
-      fileStatus.textContent = `Loaded "${file.name}" (${text.length.toLocaleString()} characters)`;
+    const addedTexts = [];
+    let addedImgCount = 0;
+    const names = [];
+
+    for (const file of files) {
+      try {
+        const res = await AW.NoteAnalyzer.extractContentFromFile(file);
+        names.push(file.name);
+        if (res.text && res.text.trim()) {
+          addedTexts.push(res.text.trim());
+        }
+        if (res.images && res.images.length > 0) {
+          for (const img of res.images) {
+            if (!attachedImages.some((existing) => existing.dataUrl.slice(0, 120) === img.dataUrl.slice(0, 120))) {
+              attachedImages.push(img);
+              addedImgCount++;
+            }
+          }
+        }
+      } catch (err) {
+        showSetupError(`${file.name}: ${err.message}`);
+      }
+    }
+
+    if (addedTexts.length > 0) {
+      const existing = notesTextarea.value.trim();
+      notesTextarea.value = existing ? `${existing}\n\n${addedTexts.join("\n\n")}` : addedTexts.join("\n\n");
+    }
+
+    if (names.length > 0) {
+      uploadedFileName = names.length === 1 ? names[0] : `${names[0]} (+${names.length - 1} more)`;
+      const parts = [];
+      if (notesTextarea.value.trim()) parts.push(`${notesTextarea.value.length.toLocaleString()} chars`);
+      if (attachedImages.length > 0) parts.push(`${attachedImages.length} diagram(s)`);
+      fileStatus.textContent = `Loaded ${uploadedFileName}${parts.length ? " • " + parts.join(", ") : ""}`;
       fileStatus.hidden = false;
-    } catch (err) {
-      showSetupError(err.message);
+    }
+
+    if (addedImgCount > 0 || attachedImages.length > 0) {
+      renderAttachedImagesGallery();
     }
   }
 
@@ -176,6 +294,7 @@
     try {
       const deck = await AW.NoteAnalyzer.analyzeStudyNotes({
         text: notesTextarea.value,
+        images: attachedImages,
         provider: aiProvider.value,
         apiKey: apiKeyInput.value,
         sourceName: uploadedFileName || "Pasted Study Notes",
@@ -184,13 +303,15 @@
 
       preparedDeck = deck;
       deckPreviewTitle.textContent = deck.deckName;
-      deckPreviewCount.textContent = `${deck.questions.length} Questions`;
+      const imgBadge = deck.imageCount ? ` • ${deck.imageCount} Diagrams` : "";
+      deckPreviewCount.textContent = `${deck.questions.length} Questions${imgBadge}`;
       deckPreviewList.innerHTML = "";
 
       for (const q of deck.questions.slice(0, 12)) {
         const li = document.createElement("li");
         const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
-        li.innerHTML = `<span>${escapeHtml(q.topic)}</span><span class="muted">${escapeHtml(sysName)}</span>`;
+        const icon = q.imageUrl ? "🖼 " : "";
+        li.innerHTML = `<span>${icon}${escapeHtml(q.topic)}</span><span class="muted">${escapeHtml(sysName)}</span>`;
         deckPreviewList.appendChild(li);
       }
       if (deck.questions.length > 12) {
@@ -450,9 +571,18 @@
     const sysMeta = AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general;
     qSystemPill.textContent = sysMeta.name;
     qSourcePill.hidden = !q.fromUserNotes;
+    qImagePill.hidden = !q.imageUrl;
     qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
 
     qNpcIntro.textContent = `"${q.npcIntro}"`;
+    if (q.imageUrl) {
+      qImageEl.src = q.imageUrl;
+      qImageEl.alt = q.imageCaption ? `Study diagram related to ${sysMeta.name}` : "Anatomy diagram from your study notes";
+      qImageWrap.hidden = false;
+    } else {
+      qImageEl.removeAttribute("src");
+      qImageWrap.hidden = true;
+    }
     qPrompt.textContent = q.prompt;
 
     qHintBox.hidden = true;
@@ -639,15 +769,27 @@
       if (m && m.mastered) statusPill = `<span class="pill pill-emerald">Mastered</span>`;
       else if (m && m.needsReview) statusPill = `<span class="pill pill-crimson">Needs Review</span>`;
 
+      const thumbHtml = q.imageUrl
+        ? `<img class="codex-thumb" src="${escapeHtml(q.imageUrl)}" alt="${escapeHtml(q.imageCaption || q.topic)}" data-zoom-src="${escapeHtml(q.imageUrl)}" data-zoom-caption="${escapeHtml(q.imageCaption || q.topic)}" />`
+        : "";
+
       return `<div class="codex-item">
         <div class="codex-item-head">
-          <strong>${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
+          <strong>${q.imageUrl ? "🖼 " : ""}${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
           ${statusPill}
         </div>
-        <p>${escapeHtml(q.sourceSnippet || q.explanation)}</p>
+        <div class="codex-item-body">
+          ${thumbHtml}
+          <p>${escapeHtml(q.sourceSnippet || q.explanation)}</p>
+        </div>
       </div>`;
     });
     tabMastery.innerHTML = `<div class="codex-list">${rows.join("")}</div>`;
+    tabMastery.querySelectorAll(".codex-thumb").forEach((imgEl) => {
+      imgEl.addEventListener("click", () => {
+        openImageLightbox(imgEl.dataset.zoomSrc, imgEl.dataset.zoomCaption);
+      });
+    });
   }
 
   function renderMapTab() {
@@ -716,8 +858,38 @@
     setupScreen.hidden = false;
   });
 
+  // ================= IMAGE ZOOM LIGHTBOX =================
+  function openImageLightbox(src, caption) {
+    if (!src) return;
+    lightboxImg.src = src;
+    lightboxCaption.textContent = caption || "Study Diagram";
+    imageLightbox.hidden = false;
+  }
+
+  function closeImageLightbox() {
+    imageLightbox.hidden = true;
+    lightboxImg.removeAttribute("src");
+  }
+
+  btnCloseLightbox.addEventListener("click", closeImageLightbox);
+  imageLightbox.addEventListener("click", (e) => {
+    if (e.target === imageLightbox) closeImageLightbox();
+  });
+
+  qImageEl.addEventListener("click", () => {
+    if (!qImageEl.src) return;
+    const caption = activeEncounter && activeEncounter.answered ? (engine.state.questionMap[activeEncounter.questionIds[activeEncounter.currentIndex]] || {}).imageCaption : "Study Diagram (answer to reveal label)";
+    openImageLightbox(qImageEl.src, caption);
+  });
+
+  btnZoomQImage.addEventListener("click", () => qImageEl.click());
+
   // ================= KEYBOARD & TOUCH CONTROLS =================
   window.addEventListener("keydown", (e) => {
+    if (!imageLightbox.hidden) {
+      if (e.code === "Escape") closeImageLightbox();
+      return;
+    }
     if (gameScreen.hidden) return;
 
     // Prevent page scrolling on arrow keys / Space during gameplay
