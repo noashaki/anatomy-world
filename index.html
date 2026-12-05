@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Anatomy World — The Veiled Corpus</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- ================= START SCREEN: ARCHIVIST'S DESK ================= -->
+  <section id="setup-screen" class="setup-screen" aria-label="Study Notes Setup">
+    <div class="setup-shell">
+      <header class="setup-header">
+        <div class="crest-badge" aria-hidden="true">✦</div>
+        <p class="eyebrow">ANATOMY WORLD</p>
+        <h1>The Veiled Corpus</h1>
+        <p class="subtitle">
+          A mysterious adventure across mist-shrouded villages and ancient shrines.
+          Upload your human anatomy study notes—the AI Archivist will weave them into the riddles and quests of the world.
+        </p>
+      </header>
+
+      <div class="setup-grid">
+        <!-- Left column: Upload & Notes -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>1. Your Study Notes</h2>
+            <button id="btn-load-sample" type="button" class="btn-ghost-sm">Load Sample Notes</button>
+          </div>
+
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload study notes file">
+            <input id="file-input" type="file" accept=".txt,.md,.markdown,.csv,.pdf" hidden />
+            <div class="drop-icon">📜</div>
+            <p class="drop-title">Drop your notes here or <span class="accent-link">browse files</span></p>
+            <p class="drop-sub">Supports <code>.txt</code>, <code>.md</code>, <code>.csv</code>, or text-based <code>.pdf</code></p>
+            <p id="file-status" class="file-status" hidden></p>
+          </div>
+
+          <label for="notes-textarea" class="field-label">Or paste / edit your anatomy notes directly:</label>
+          <textarea
+            id="notes-textarea"
+            class="notes-textarea"
+            rows="8"
+            placeholder="Example:&#10;## Circulatory System&#10;- Left ventricle: Thickest heart chamber that pumps oxygenated blood into the aorta.&#10;- Sinoatrial (SA) node: Natural pacemaker in the right atrium initiating each heartbeat.&#10;- Alveoli: Thin-walled lung sacs where oxygen and carbon dioxide exchange occurs."
+          ></textarea>
+        </div>
+
+        <!-- Right column: AI Agent Settings & Preview -->
+        <div class="panel">
+          <div class="panel-head">
+            <h2>2. AI Archivist Agent</h2>
+            <span id="agent-status-pill" class="pill pill-cyan">Ready</span>
+          </div>
+
+          <div class="field-group">
+            <label for="ai-provider" class="field-label">Analysis Engine</label>
+            <select id="ai-provider" class="select-input">
+              <option value="local">Smart Local Analyzer (Instant • No API Key)</option>
+              <option value="gemini">Gemini 2.5 Flash AI Agent (Live API Key)</option>
+              <option value="openai">OpenAI GPT-4o-mini Agent (Live API Key)</option>
+            </select>
+          </div>
+
+          <div id="api-key-wrap" class="field-group" hidden>
+            <label for="api-key-input" class="field-label">
+              API Key <span class="muted">(kept only in your browser session)</span>
+            </label>
+            <input
+              id="api-key-input"
+              type="password"
+              class="text-input"
+              placeholder="Paste your API key here..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="action-stack">
+            <button id="btn-analyze" type="button" class="btn-primary">
+              ✦ Analyze Notes &amp; Forge Quests
+            </button>
+            <button id="btn-play-builtin" type="button" class="btn-secondary">
+              Play with Built-in Anatomy Codex (24 Questions)
+            </button>
+            <button id="btn-continue-save" type="button" class="btn-continue" hidden>
+              ↻ Continue Saved Journey
+            </button>
+          </div>
+
+          <div id="analysis-box" class="analysis-box" hidden>
+            <div class="analysis-log" id="analysis-log"></div>
+            <div id="deck-preview" class="deck-preview" hidden>
+              <div class="deck-preview-head">
+                <strong id="deck-preview-title">Generated Study Deck</strong>
+                <span id="deck-preview-count" class="pill pill-gold">0 Questions</span>
+              </div>
+              <ul id="deck-preview-list" class="deck-preview-list"></ul>
+              <button id="btn-enter-world" type="button" class="btn-enter">
+                Enter the Veiled Corpus →
+              </button>
+            </div>
+          </div>
+
+          <p id="setup-error" class="error-banner" hidden></p>
+        </div>
+      </div>
+
+      <footer class="setup-footer">
+        <span>Controls: <strong>WASD / Arrows</strong> Move</span>
+        <span>•</span>
+        <span><strong>E / Space</strong> Talk &amp; Inspect</span>
+        <span>•</span>
+        <span><strong>L</strong> Lantern</span>
+        <span>•</span>
+        <span><strong>C</strong> Codex</span>
+        <span>•</span>
+        <span><strong>M</strong> Map</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ================= GAME SCREEN ================= -->
+  <main id="game-screen" class="game-screen" hidden>
+    <!-- Top HUD -->
+    <header class="hud-top">
+      <div class="hud-group hud-left">
+        <div id="hud-hearts" class="hud-hearts" title="Vitality Hearts" aria-label="Vitality Hearts"></div>
+        <div id="hud-seals" class="hud-seals" title="Seals of Mastery">
+          <span class="seal-slot" data-seal="seal_structure" title="Seal of Structure (Osseon Ridge)">🦴</span>
+          <span class="seal-slot" data-seal="seal_flow" title="Seal of Flow (Cardia Harbor)">❤️</span>
+          <span class="seal-slot" data-seal="seal_signal" title="Seal of Signal (Synapse Hollow)">⚡</span>
+        </div>
+        <button id="btn-lantern" type="button" class="hud-chip" title="Toggle Lantern of Clarity (L)" disabled>
+          🏮 <span id="lantern-label">Locked</span>
+        </button>
+        <div class="hud-chip hud-hints" title="Hint Elixirs">
+          ✨ <span id="hud-hints-count">2</span> Hints
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <span id="hud-zone-name" class="zone-pill">Crossroads Haven</span>
+        <div class="mastery-pill" title="Study Deck Mastery">
+          <div class="mastery-bar"><div id="hud-mastery-fill" class="mastery-fill"></div></div>
+          <span id="hud-mastery-text">0/0 Mastered</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-right">
+        <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 Codex</button>
+        <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 Map</button>
+        <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-new-notes" type="button" class="hud-btn" title="Upload New Study Notes">📜 Notes</button>
+      </div>
+    </header>
+
+    <!-- Game Canvas Stage -->
+    <div class="stage-wrap">
+      <canvas id="game-canvas" width="960" height="640" aria-label="Anatomy World Game Map"></canvas>
+
+      <!-- Touch Controls (Mobile / Tablet) -->
+      <div id="touch-controls" class="touch-controls" aria-label="Touch Controls">
+        <div class="dpad">
+          <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move Up">▲</button>
+          <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move Left">◀</button>
+          <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move Right">▶</button>
+          <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move Down">▼</button>
+        </div>
+        <button id="touch-interact" type="button" class="touch-action-btn">Talk / Inspect</button>
+      </div>
+    </div>
+
+    <!-- Bottom Objective Strip -->
+    <footer class="hud-bottom">
+      <div class="objective-box">
+        <span class="objective-tag">QUEST</span>
+        <span id="hud-objective">Speak with Elder Veyra near the Obelisk in Crossroads Haven.</span>
+      </div>
+      <div class="controls-hint">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>E</kbd> Talk</span>
+        <span><kbd>L</kbd> Lantern</span>
+        <span><kbd>C</kbd> Codex</span>
+      </div>
+    </footer>
+  </main>
+
+  <!-- ================= DIALOGUE & QUESTION ENCOUNTER MODAL ================= -->
+  <div id="encounter-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="enc-npc-name">
+    <div class="encounter-card">
+      <div class="encounter-header">
+        <div id="enc-portrait" class="npc-portrait" aria-hidden="true"></div>
+        <div class="enc-speaker-info">
+          <h3 id="enc-npc-name">Elder Veyra</h3>
+          <p id="enc-npc-title" class="enc-npc-title">Keeper of Crossroads Haven</p>
+        </div>
+        <div class="enc-header-right">
+          <span id="enc-progress-pill" class="pill pill-gold" hidden>Trial 1 / 3</span>
+          <button id="btn-close-encounter" type="button" class="btn-icon-close" aria-label="Close dialogue">✕</button>
+        </div>
+      </div>
+
+      <!-- View A: Narrative / Greeting / Sign / Reward -->
+      <div id="enc-narrative-view" class="enc-body">
+        <p id="enc-narrative-text" class="narrative-text"></p>
+        <div class="enc-actions">
+          <button id="btn-enc-continue" type="button" class="btn-primary">Continue</button>
+        </div>
+      </div>
+
+      <!-- View B: Anatomy Question -->
+      <div id="enc-question-view" class="enc-body" hidden>
+        <div class="q-meta-row">
+          <span id="q-system-pill" class="pill pill-cyan">Nervous System</span>
+          <span id="q-source-pill" class="pill pill-gold" hidden>From Your Notes</span>
+          <span id="q-diff-pill" class="pill pill-muted">Novice</span>
+        </div>
+        <p id="q-npc-intro" class="q-npc-intro"></p>
+        <p id="q-prompt" class="q-prompt"></p>
+
+        <div id="q-hint-box" class="hint-box" hidden>
+          <strong>🏮 Lantern Hint:</strong> <span id="q-hint-text"></span>
+        </div>
+
+        <div id="q-options" class="q-options"></div>
+
+        <div id="q-feedback-box" class="feedback-box" hidden>
+          <p id="q-feedback-title" class="feedback-title"></p>
+          <p id="q-feedback-explanation" class="feedback-explanation"></p>
+        </div>
+
+        <div class="enc-actions enc-actions-between">
+          <button id="btn-use-hint" type="button" class="btn-ghost-sm">🏮 Use Lantern Hint</button>
+          <button id="btn-next-question" type="button" class="btn-primary" hidden>Continue →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CODEX & MAP MODAL ================= -->
+  <div id="codex-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Anatomical Codex">
+    <div class="codex-card">
+      <div class="codex-header">
+        <div>
+          <h2>Anatomical Codex</h2>
+          <p id="codex-deck-subtitle" class="muted">Active Study Deck</p>
+        </div>
+        <button id="btn-close-codex" type="button" class="btn-icon-close" aria-label="Close Codex">✕</button>
+      </div>
+
+      <div class="codex-tabs" role="tablist">
+        <button type="button" class="codex-tab active" data-tab="quests" role="tab">Quests</button>
+        <button type="button" class="codex-tab" data-tab="mastery" role="tab">Study Deck &amp; Mastery</button>
+        <button type="button" class="codex-tab" data-tab="map" role="tab">World Map</button>
+      </div>
+
+      <div id="tab-quests" class="codex-pane"></div>
+      <div id="tab-mastery" class="codex-pane" hidden></div>
+      <div id="tab-map" class="codex-pane" hidden></div>
+    </div>
+  </div>
+
+  <!-- ================= VICTORY / MASTERY REPORT MODAL ================= -->
+  <div id="victory-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Codex Restored">
+    <div class="victory-card">
+      <div class="crest-badge" aria-hidden="true">✦</div>
+      <p class="eyebrow">THE MIST HAS LIFTED</p>
+      <h2>The Veiled Corpus Is Restored!</h2>
+      <p class="subtitle">
+        All three Seals of Mastery shine above the Shattered Obelisk. Here is your study mastery report:
+      </p>
+      <div id="victory-stats" class="victory-stats"></div>
+      <div class="victory-actions">
+        <button id="btn-victory-continue" type="button" class="btn-primary">Continue Exploring</button>
+        <button id="btn-victory-new-notes" type="button" class="btn-secondary">Upload New Study Notes</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="js/fallbackBank.js"></script>
+  <script defer src="js/noteAnalyzer.js"></script>
+  <script defer src="js/worldData.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/main.js"></script>
+</body>
+</html>
