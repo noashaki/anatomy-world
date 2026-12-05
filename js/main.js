@@ -231,9 +231,15 @@
     let addedImgCount = 0;
     const names = [];
 
+    fileStatus.textContent = `Reading ${files[0].name}...`;
+    fileStatus.hidden = false;
+
     for (const file of files) {
       try {
-        const res = await AW.NoteAnalyzer.extractContentFromFile(file);
+        const res = await AW.NoteAnalyzer.extractContentFromFile(file, (progressMsg) => {
+          fileStatus.textContent = `${file.name}: ${progressMsg}`;
+          fileStatus.hidden = false;
+        });
         names.push(file.name);
         if (res.text && res.text.trim()) {
           addedTexts.push(res.text.trim());

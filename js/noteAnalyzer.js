@@ -407,15 +407,230 @@
     return { text: text.trim(), images };
   }
 
-  // Extract embedded JPEG streams (FFD8FF ... FFD9) and text blocks from PDF bytes
-  async function extractFromPdf(arrayBuffer) {
-    const bytes = new Uint8Array(arrayBuffer);
-    const decoder = new TextDecoder("latin1");
-    const raw = decoder.decode(bytes);
-    const chunks = [];
-    const btBlocks = raw.match(/BT[\s\S]*?ET/g) || [];
+  // Check whether a decoded string is actually readable human text (not compressed binary gibberish)
+  function isReadableText(str) {
+    if (!str) return false;
+    const trimmed = str.trim();
+    if (trimmed.length < 2) return false;
+    let printable = 0;
+    let letters = 0;
+    for (let i = 0; i < trimmed.length; i++) {
+      const code = trimmed.charCodeAt(i);
+      if ((code >= 32 && code <= 126) || code === 9 || code === 10 || (code >= 0x2010 && code <= 0x2026)) {
+        printable++;
+        if ((code >= 65 && code <= 90) || (code >= 97 && code <= 122)) letters++;
+      }
+    }
+    const printableRatio = printable / trimmed.length;
+    const letterRatio = letters / trimmed.length;
+    return printableRatio >= 0.92 && letterRatio >= 0.35;
+  }
+
+  // Lazy-load Mozilla PDF.js (UMD v3.11.174 — works on GitHub Pages HTTPS and local file://)
+  let pdfJsPromise = null;
+  function loadPdfJs() {
+    if (typeof window !== "undefined" && window.pdfjsLib) {
+      return Promise.resolve(window.pdfjsLib);
+    }
+    if (typeof document === "undefined") {
+      return Promise.resolve(null);
+    }
+    if (pdfJsPromise) return pdfJsPromise;
+
+    const sources = [
+      {
+        lib: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+        worker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"
+      },
+      {
+        lib: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js",
+        worker: "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js"
+      }
+    ];
+
+    pdfJsPromise = new Promise((resolve) => {
+      let idx = 0;
+      const tryNext = () => {
+        if (idx >= sources.length) {
+          resolve(null);
+          return;
+        }
+        const src = sources[idx++];
+        const script = document.createElement("script");
+        script.src = src.lib;
+        script.async = true;
+        script.onload = () => {
+          if (window.pdfjsLib) {
+            if (window.location && window.location.protocol !== "file:") {
+              window.pdfjsLib.GlobalWorkerOptions.workerSrc = src.worker;
+            }
+            resolve(window.pdfjsLib);
+          } else {
+            tryNext();
+          }
+        };
+        script.onerror = tryNext;
+        document.head.appendChild(script);
+      };
+      tryNext();
+    });
+
+    return pdfJsPromise;
+  }
+
+  // Group PDF.js textContent items back into clean visual lines using Y coordinates
+  function reconstructPdfPageLines(textContent) {
+    const items = (textContent && textContent.items) || [];
+    const rows = [];
+
+    for (const item of items) {
+      const str = (item.str || "").replace(/\s+/g, " ");
+      if (!str.trim()) continue;
+      const y = item.transform ? Math.round(item.transform[5] / 3) * 3 : 0;
+      const x = item.transform ? item.transform[4] : 0;
+      const fontSize = item.transform ? Math.abs(item.transform[0]) || Math.abs(item.transform[3]) || 12 : 12;
+
+      let row = rows.find((r) => Math.abs(r.y - y) <= 4);
+      if (!row) {
+        row = { y, maxFont: fontSize, parts: [] };
+        rows.push(row);
+      }
+      row.maxFont = Math.max(row.maxFont, fontSize);
+      row.parts.push({ x, str });
+    }
+
+    // Sort top-to-bottom (higher Y is higher on a PDF page)
+    rows.sort((a, b) => b.y - a.y);
+
+    const lines = [];
+    const avgFont =
+      rows.length > 0
+        ? rows.reduce((acc, r) => acc + r.maxFont, 0) / rows.length
+        : 12;
+
+    for (const row of rows) {
+      row.parts.sort((a, b) => a.x - b.x);
+      const joined = row.parts.map((p) => p.str).join(" ").replace(/\s+/g, " ").trim();
+      if (!joined) continue;
+      // Ignore pure page numbers like "12" or "Slide 3"
+      if (/^(?:page\s*)?\d{1,3}$/i.test(joined)) continue;
+      const isHeading = row.maxFont >= avgFont * 1.22 && joined.length <= 80 && !/[.!?]$/.test(joined);
+      lines.push(isHeading ? `## ${joined}` : joined);
+    }
+
+    return lines;
+  }
+
+  async function extractPdfWithPdfJs(arrayBuffer, onProgress) {
+    const pdfjsLib = await loadPdfJs();
+    if (!pdfjsLib) return null;
+
+    const progress = onProgress || function () {};
+    const disableWorker =
+      typeof window !== "undefined" && window.location && window.location.protocol === "file:";
+    const loadingTask = pdfjsLib.getDocument({
+      data: new Uint8Array(arrayBuffer.slice(0)),
+      disableWorker
+    });
+    const pdf = await loadingTask.promise;
+    const numPages = pdf.numPages;
+    const maxTextPages = Math.min(numPages, 60);
+    const maxImageCaptures = 12;
+
+    const allLines = [];
+    const images = [];
+    const OPS = pdfjsLib.OPS || {};
+    const imageOps = new Set(
+      [OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject, OPS.paintJpegXObject].filter(
+        (v) => v !== undefined
+      )
+    );
+
+    for (let pageNum = 1; pageNum <= maxTextPages; pageNum++) {
+      progress(`Reading PDF page ${pageNum} of ${maxTextPages}...`);
+      const page = await pdf.getPage(pageNum);
+      const textContent = await page.getTextContent();
+      const pageLines = reconstructPdfPageLines(textContent);
+
+      const pageHeadingLine = pageLines.find((l) => l.startsWith("## ")) || pageLines[0] || `Slide ${pageNum}`;
+      const pageTitle = cleanText(pageHeadingLine.replace(/^##\s+/, "")) || `Page ${pageNum}`;
+      const pageText = pageLines.join("\n");
+      if (pageText.trim()) {
+        allLines.push(pageText);
+      }
+
+      // Check whether this page contains embedded diagrams/images (or is an image-only scanned page)
+      let hasVisualDiagram = pageLines.length <= 2;
+      if (!hasVisualDiagram && imageOps.size > 0 && typeof page.getOperatorList === "function") {
+        try {
+          const opList = await page.getOperatorList();
+          const fnArr = (opList && opList.fnArray) || [];
+          let imgOpCount = 0;
+          for (let k = 0; k < fnArr.length; k++) {
+            if (imageOps.has(fnArr[k])) imgOpCount++;
+          }
+          // Skip tiny decorative logos by checking if page has images (capture up to maxImageCaptures)
+          if (imgOpCount > 0) hasVisualDiagram = true;
+        } catch (_) {}
+      }
+
+      // Render diagram/slide pages onto an offscreen canvas so diagrams + arrows + callouts appear in-game!
+      if (hasVisualDiagram && images.length < maxImageCaptures && typeof document !== "undefined") {
+        try {
+          const baseVp = page.getViewport({ scale: 1 });
+          const targetWidth = 760;
+          const scale = Math.min(1.8, Math.max(0.8, targetWidth / Math.max(1, baseVp.width)));
+          const vp = page.getViewport({ scale });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.round(vp.width);
+          canvas.height = Math.round(vp.height);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: vp }).promise;
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+
+          const caption = truncate(pageTitle, 55) || `PDF Slide ${pageNum}`;
+          const context = `${pageTitle} ${cleanText(pageText).slice(0, 320)}`.trim();
+          images.push({
+            id: `img-pdf-p${pageNum}-` + hashString(caption + pageNum),
+            name: `page-${pageNum}.jpg`,
+            caption,
+            context,
+            heading: pageTitle,
+            system: classifySystem(context),
+            dataUrl
+          });
+        } catch (_) {}
+      }
+    }
+
+    return {
+      text: allLines.join("\n\n").trim(),
+      images
+    };
+  }
+
+  // Offline / Node fallback PDF parser: decompresses FlateDecode streams cleanly & filters out binary noise
+  async function inflateZlibBytes(compressed) {
+    if (typeof DecompressionStream === "undefined") return null;
+    for (const fmt of ["deflate", "deflate-raw"]) {
+      try {
+        const ds = new DecompressionStream(fmt);
+        const stream = new Blob([compressed]).stream().pipeThrough(ds);
+        const buf = await new Response(stream).arrayBuffer();
+        return new Uint8Array(buf);
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  function extractReadablePdfOperators(contentStr) {
+    const out = [];
+    const btBlocks = contentStr.match(/BT[\s\S]*?ET/g) || [];
     for (const block of btBlocks) {
       const matches = block.match(/\(([^()\\]*(?:\\.[^()\\]*)*)\)/g) || [];
+      const lineParts = [];
       for (const m of matches) {
         const inner = m
           .slice(1, -1)
@@ -425,14 +640,63 @@
           .replace(/\\\(/g, "(")
           .replace(/\\\)/g, ")")
           .replace(/\\\\/g, "\\");
-        if (/[a-zA-Z]{2,}/.test(inner)) {
-          chunks.push(inner);
+        if (isReadableText(inner)) {
+          lineParts.push(inner.trim());
+        }
+      }
+      if (lineParts.length > 0) {
+        const joined = lineParts.join(" ").replace(/\s+/g, " ").trim();
+        if (isReadableText(joined) && joined.length >= 3) {
+          out.push(joined);
         }
       }
     }
-    const text = chunks.join(" ").replace(/\s+/g, " ").trim();
+    return out;
+  }
 
-    // Scan for embedded JPEG images inside PDF binary (DCTDecode streams)
+  async function extractPdfFallbackOffline(arrayBuffer) {
+    const bytes = new Uint8Array(arrayBuffer);
+    const decoder = new TextDecoder("latin1");
+    const raw = decoder.decode(bytes);
+    const textChunks = [];
+
+    // 1. Decompress FlateDecode content streams and extract only verified readable text
+    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let sm;
+    while ((sm = streamRegex.exec(raw)) !== null && textChunks.length < 600) {
+      const headerWindow = raw.slice(Math.max(0, sm.index - 220), sm.index);
+      // Skip embedded image XObjects when looking for text
+      if (/\/Subtype\s*\/Image\b/i.test(headerWindow)) continue;
+
+      const streamStart = sm.index + sm[0].indexOf("\n") + 1;
+      const streamBodyLen = sm[1].length;
+      const streamSlice = bytes.subarray(streamStart, streamStart + streamBodyLen);
+
+      let decodedStream = null;
+      if (/\/FlateDecode\b/i.test(headerWindow)) {
+        const inflated = await inflateZlibBytes(streamSlice);
+        if (inflated) decodedStream = decoder.decode(inflated);
+      } else if (!/\/DCTDecode|\/JPXDecode|\/CCITTFaxDecode/i.test(headerWindow)) {
+        decodedStream = sm[1];
+      }
+
+      if (decodedStream && decodedStream.includes("BT")) {
+        const ops = extractReadablePdfOperators(decodedStream);
+        for (const line of ops) textChunks.push(line);
+      }
+    }
+
+    // Also inspect top-level uncompressed BT...ET blocks outside streams
+    if (textChunks.length === 0) {
+      const stripped = raw.replace(/stream[\s\S]*?endstream/g, " ");
+      for (const line of extractReadablePdfOperators(stripped)) {
+        textChunks.push(line);
+      }
+    }
+
+    const text = textChunks.join("\n").trim();
+
+    // 2. Scan for embedded JPEG images inside PDF binary (DCTDecode streams)
     const images = [];
     let pos = 0;
     while (pos < bytes.length - 4 && images.length < 12) {
@@ -463,13 +727,25 @@
       pos++;
     }
 
-    if (text.length < 30 && images.length === 0) {
+    if (text.length < 25 && images.length === 0) {
       throw new Error(
-        "This PDF uses compressed streams or scanned pages. You can paste its text into the notes box and paste screenshots (Cmd+V / Ctrl+V) or upload diagram images directly."
+        "Could not decode text from this PDF offline. Connect to the internet so PDF.js can decode compressed fonts, or paste the PDF's text & screenshots directly."
       );
     }
 
     return { text, images };
+  }
+
+  async function extractFromPdf(arrayBuffer, onProgress) {
+    try {
+      const pdfJsResult = await extractPdfWithPdfJs(arrayBuffer, onProgress);
+      if (pdfJsResult && (pdfJsResult.text.length >= 20 || pdfJsResult.images.length > 0)) {
+        return pdfJsResult;
+      }
+    } catch (_) {
+      // Fall back to offline FlateDecode parser
+    }
+    return await extractPdfFallbackOffline(arrayBuffer);
   }
 
   // Parse markdown/inline image links (![alt](url)) from notes text
@@ -526,7 +802,7 @@
   }
 
   // Unified extraction entry point for any uploaded file (.txt, .md, .csv, .html, .docx, .pdf, or image)
-  async function extractContentFromFile(file) {
+  async function extractContentFromFile(file, onProgress) {
     const name = (file.name || "").toLowerCase();
     const type = (file.type || "").toLowerCase();
 
@@ -549,7 +825,7 @@
 
     if (name.endsWith(".pdf")) {
       const buf = await file.arrayBuffer();
-      const res = await extractFromPdf(buf);
+      const res = await extractFromPdf(buf, onProgress);
       return { text: res.text, images: res.images, kind: "pdf" };
     }
 
@@ -579,17 +855,24 @@
     const VERB_PATTERN =
       /^(?:The\s+)?([A-Za-z][a-zA-Z0-9\s()/-]{2,48}?)\s+(is|are|consists of|contains|connects|attaches|pumps|carries|controls|regulates|coordinates|produces|secretes|protects|separates|divides|forms|enables|allows|supplies|innervates|prevents|reduces|increases|transports|filters|absorbs|supports|stabilizes|maintains|receives|delivers|triggers|stores|releases|transmits|wraps|lines|surrounds|covers|serves as|acts as|helps)\s+(.{12,})$/i;
 
+    // Also track slide-style sections: "## Topic Heading" followed by descriptive bullet lines
+    const headingBuffers = {};
+
     for (const rawLine of lines) {
       if (/^#{1,6}\s+/.test(rawLine)) {
         currentHeading = cleanText(rawLine.replace(/^#{1,6}\s+/, ""));
+        if (currentHeading && !headingBuffers[currentHeading]) {
+          headingBuffers[currentHeading] = [];
+        }
         continue;
       }
 
       // Skip standalone markdown image lines from text parsing (handled by image extractor)
       if (/^!\[[^\]]*\]\([^)]+\)$/.test(rawLine)) continue;
 
-      const line = rawLine.replace(/^[-*•\d.)]+\s+/, "").trim();
+      const line = rawLine.replace(/^[-*•▪◦●\d.)]+\s+/, "").trim();
       if (line.length < 18) continue;
+      if (!isReadableText(line)) continue;
 
       // Pattern 1: "Term: Definition" or "Term - Definition" or "Term — Definition"
       const colonMatch = line.match(/^([^:–—.!?]{2,60}?)\s*(?::|—|–|\s-\s)\s+(.{12,})$/);
@@ -616,6 +899,7 @@
         .map((s) => s.trim())
         .filter((s) => s.length >= 18);
 
+      let matchedInLine = false;
       for (const sent of sentences) {
         let term = null;
         let definition = null;
@@ -638,6 +922,7 @@
           const normKey = term.toLowerCase();
           if (seenTerms.has(normKey)) continue;
           seenTerms.add(normKey);
+          matchedInLine = true;
 
           facts.push({
             term,
@@ -648,6 +933,35 @@
           });
         }
       }
+
+      // Capture bullet/body lines under lecture slide headings as fallback slide facts
+      if (!matchedInLine && currentHeading && currentHeading !== "General Anatomy") {
+        if (!headingBuffers[currentHeading]) headingBuffers[currentHeading] = [];
+        if (headingBuffers[currentHeading].length < 3) {
+          headingBuffers[currentHeading].push(cleanText(line));
+        }
+      }
+    }
+
+    // Turn lecture-slide heading + bullet blocks into structured facts (great for university slide PDFs!)
+    const ignoredHeadings = /^(week\s*\d+|lecture\s*\d+|objectives|learning outcomes|overview|outline|summary|references|questions|agenda|introduction|contents?)$/i;
+    for (const [heading, bullets] of Object.entries(headingBuffers)) {
+      if (!bullets || bullets.length === 0) continue;
+      const cleanHeading = heading.replace(/^(the|a|an)\s+/i, "").trim();
+      const words = cleanHeading.split(/\s+/);
+      if (words.length > 6 || cleanHeading.length < 3 || ignoredHeadings.test(cleanHeading)) continue;
+      const normKey = cleanHeading.toLowerCase();
+      if (seenTerms.has(normKey)) continue;
+      const combined = bullets.join("; ");
+      if (combined.length < 22) continue;
+      seenTerms.add(normKey);
+      facts.push({
+        term: cleanHeading,
+        definition: combined,
+        heading: cleanHeading,
+        system: classifySystem(`${cleanHeading} ${combined}`),
+        sourceLine: `${cleanHeading}: ${combined}`
+      });
     }
 
     return facts;
