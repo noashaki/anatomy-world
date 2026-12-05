@@ -1,0 +1,827 @@
+(function () {
+  const AW = window.AnatomyWorld;
+
+  // DOM Elements — Setup Screen
+  const setupScreen = document.getElementById("setup-screen");
+  const gameScreen = document.getElementById("game-screen");
+  const dropZone = document.getElementById("drop-zone");
+  const fileInput = document.getElementById("file-input");
+  const fileStatus = document.getElementById("file-status");
+  const notesTextarea = document.getElementById("notes-textarea");
+  const btnLoadSample = document.getElementById("btn-load-sample");
+  const aiProvider = document.getElementById("ai-provider");
+  const apiKeyWrap = document.getElementById("api-key-wrap");
+  const apiKeyInput = document.getElementById("api-key-input");
+  const agentStatusPill = document.getElementById("agent-status-pill");
+  const btnAnalyze = document.getElementById("btn-analyze");
+  const btnPlayBuiltin = document.getElementById("btn-play-builtin");
+  const btnContinueSave = document.getElementById("btn-continue-save");
+  const analysisBox = document.getElementById("analysis-box");
+  const analysisLog = document.getElementById("analysis-log");
+  const deckPreview = document.getElementById("deck-preview");
+  const deckPreviewTitle = document.getElementById("deck-preview-title");
+  const deckPreviewCount = document.getElementById("deck-preview-count");
+  const deckPreviewList = document.getElementById("deck-preview-list");
+  const btnEnterWorld = document.getElementById("btn-enter-world");
+  const setupError = document.getElementById("setup-error");
+
+  // DOM Elements — HUD
+  const canvas = document.getElementById("game-canvas");
+  const hudHearts = document.getElementById("hud-hearts");
+  const hudSeals = document.getElementById("hud-seals");
+  const btnLantern = document.getElementById("btn-lantern");
+  const lanternLabel = document.getElementById("lantern-label");
+  const hudHintsCount = document.getElementById("hud-hints-count");
+  const hudZoneName = document.getElementById("hud-zone-name");
+  const hudMasteryFill = document.getElementById("hud-mastery-fill");
+  const hudMasteryText = document.getElementById("hud-mastery-text");
+  const hudObjective = document.getElementById("hud-objective");
+  const btnOpenCodex = document.getElementById("btn-open-codex");
+  const btnOpenMap = document.getElementById("btn-open-map");
+  const btnMute = document.getElementById("btn-mute");
+  const btnNewNotes = document.getElementById("btn-new-notes");
+
+  // DOM Elements — Encounter Modal
+  const encounterModal = document.getElementById("encounter-modal");
+  const encPortrait = document.getElementById("enc-portrait");
+  const encNpcName = document.getElementById("enc-npc-name");
+  const encNpcTitle = document.getElementById("enc-npc-title");
+  const encProgressPill = document.getElementById("enc-progress-pill");
+  const btnCloseEncounter = document.getElementById("btn-close-encounter");
+  const encNarrativeView = document.getElementById("enc-narrative-view");
+  const encNarrativeText = document.getElementById("enc-narrative-text");
+  const btnEncContinue = document.getElementById("btn-enc-continue");
+  const encQuestionView = document.getElementById("enc-question-view");
+  const qSystemPill = document.getElementById("q-system-pill");
+  const qSourcePill = document.getElementById("q-source-pill");
+  const qDiffPill = document.getElementById("q-diff-pill");
+  const qNpcIntro = document.getElementById("q-npc-intro");
+  const qPrompt = document.getElementById("q-prompt");
+  const qHintBox = document.getElementById("q-hint-box");
+  const qHintText = document.getElementById("q-hint-text");
+  const qOptions = document.getElementById("q-options");
+  const qFeedbackBox = document.getElementById("q-feedback-box");
+  const qFeedbackTitle = document.getElementById("q-feedback-title");
+  const qFeedbackExplanation = document.getElementById("q-feedback-explanation");
+  const btnUseHint = document.getElementById("btn-use-hint");
+  const btnNextQuestion = document.getElementById("btn-next-question");
+
+  // DOM Elements — Codex & Victory
+  const codexModal = document.getElementById("codex-modal");
+  const codexDeckSubtitle = document.getElementById("codex-deck-subtitle");
+  const btnCloseCodex = document.getElementById("btn-close-codex");
+  const codexTabs = Array.from(document.querySelectorAll(".codex-tab"));
+  const tabQuests = document.getElementById("tab-quests");
+  const tabMastery = document.getElementById("tab-mastery");
+  const tabMap = document.getElementById("tab-map");
+
+  const victoryModal = document.getElementById("victory-modal");
+  const victoryStats = document.getElementById("victory-stats");
+  const btnVictoryContinue = document.getElementById("btn-victory-continue");
+  const btnVictoryNewNotes = document.getElementById("btn-victory-new-notes");
+
+  // State
+  let uploadedFileName = null;
+  let preparedDeck = null;
+  let activeEncounter = null;
+
+  const engine = new AW.GameEngine(canvas, {
+    onStateChange: renderHud,
+    onNpcInteract: openNpcEncounter,
+    onSignRead: openSignModal
+  });
+
+  if (engine.hasSavedGame()) {
+    btnContinueSave.hidden = false;
+  }
+
+  // ================= SETUP SCREEN LOGIC =================
+  aiProvider.addEventListener("change", () => {
+    apiKeyWrap.hidden = aiProvider.value === "local";
+  });
+
+  btnLoadSample.addEventListener("click", () => {
+    notesTextarea.value = AW.SAMPLE_STUDY_NOTES;
+    uploadedFileName = "Sample Human Anatomy Notes.md";
+    fileStatus.textContent = "Loaded sample study notes (18 anatomy concepts)";
+    fileStatus.hidden = false;
+    setupError.hidden = true;
+  });
+
+  dropZone.addEventListener("click", () => fileInput.click());
+  dropZone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("dragover");
+  });
+
+  dropZone.addEventListener("dragleave", () => {
+    dropZone.classList.remove("dragover");
+  });
+
+  dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("dragover");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleFileSelection(e.dataTransfer.files[0]);
+    }
+  });
+
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files && fileInput.files[0]) {
+      handleFileSelection(fileInput.files[0]);
+    }
+  });
+
+  async function handleFileSelection(file) {
+    setupError.hidden = true;
+    try {
+      const text = await AW.NoteAnalyzer.extractTextFromFile(file);
+      notesTextarea.value = text;
+      uploadedFileName = file.name;
+      fileStatus.textContent = `Loaded "${file.name}" (${text.length.toLocaleString()} characters)`;
+      fileStatus.hidden = false;
+    } catch (err) {
+      showSetupError(err.message);
+    }
+  }
+
+  function showSetupError(msg) {
+    setupError.textContent = msg;
+    setupError.hidden = false;
+  }
+
+  function appendLog(msg) {
+    const line = document.createElement("div");
+    line.textContent = `› ${msg}`;
+    analysisLog.appendChild(line);
+    analysisLog.scrollTop = analysisLog.scrollHeight;
+  }
+
+  btnAnalyze.addEventListener("click", async () => {
+    setupError.hidden = true;
+    analysisBox.hidden = false;
+    deckPreview.hidden = true;
+    analysisLog.innerHTML = "";
+    btnAnalyze.disabled = true;
+    agentStatusPill.textContent = "Analyzing...";
+    agentStatusPill.className = "pill pill-gold";
+
+    try {
+      const deck = await AW.NoteAnalyzer.analyzeStudyNotes({
+        text: notesTextarea.value,
+        provider: aiProvider.value,
+        apiKey: apiKeyInput.value,
+        sourceName: uploadedFileName || "Pasted Study Notes",
+        onLog: appendLog
+      });
+
+      preparedDeck = deck;
+      deckPreviewTitle.textContent = deck.deckName;
+      deckPreviewCount.textContent = `${deck.questions.length} Questions`;
+      deckPreviewList.innerHTML = "";
+
+      for (const q of deck.questions.slice(0, 12)) {
+        const li = document.createElement("li");
+        const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
+        li.innerHTML = `<span>${escapeHtml(q.topic)}</span><span class="muted">${escapeHtml(sysName)}</span>`;
+        deckPreviewList.appendChild(li);
+      }
+      if (deck.questions.length > 12) {
+        const more = document.createElement("li");
+        more.innerHTML = `<span class="muted">+ ${deck.questions.length - 12} more concepts mapped to villages &amp; shrines...</span>`;
+        deckPreviewList.appendChild(more);
+      }
+
+      deckPreview.hidden = false;
+      agentStatusPill.textContent =
+        deck.modeUsed === "gemini"
+          ? "Gemini AI Ready"
+          : deck.modeUsed === "openai"
+          ? "OpenAI Ready"
+          : "Deck Ready";
+      agentStatusPill.className = "pill pill-emerald";
+    } catch (err) {
+      showSetupError(err.message);
+      agentStatusPill.textContent = "Needs Attention";
+      agentStatusPill.className = "pill pill-crimson";
+    } finally {
+      btnAnalyze.disabled = false;
+    }
+  });
+
+  btnEnterWorld.addEventListener("click", () => {
+    if (!preparedDeck) return;
+    launchGameWithDeck(preparedDeck);
+  });
+
+  btnPlayBuiltin.addEventListener("click", () => {
+    const deck = AW.NoteAnalyzer.buildBuiltinDeck();
+    launchGameWithDeck(deck);
+  });
+
+  btnContinueSave.addEventListener("click", () => {
+    engine.sound.init();
+    if (engine.loadSavedGame()) {
+      setupScreen.hidden = true;
+      gameScreen.hidden = false;
+    }
+  });
+
+  function launchGameWithDeck(deck) {
+    engine.sound.init();
+    setupScreen.hidden = true;
+    gameScreen.hidden = false;
+    engine.startNewGame(deck);
+  }
+
+  // ================= HUD RENDERING =================
+  function renderHud(state, objectiveText) {
+    // Hearts
+    let heartsHtml = "";
+    for (let i = 0; i < state.maxHearts; i++) {
+      heartsHtml += `<span class="${i < state.hearts ? "heart-full" : "heart-empty"}">❤️</span>`;
+    }
+    hudHearts.innerHTML = heartsHtml;
+
+    // Seals
+    hudSeals.querySelectorAll(".seal-slot").forEach((el) => {
+      const unlocked = state.seals.includes(el.dataset.seal);
+      el.classList.toggle("unlocked", unlocked);
+    });
+
+    // Lantern
+    btnLantern.disabled = !state.hasLantern;
+    btnLantern.classList.toggle("active", state.hasLantern && state.lanternActive);
+    lanternLabel.textContent = !state.hasLantern ? "Locked" : state.lanternActive ? "Lit" : "Dim";
+
+    // Hints
+    hudHintsCount.textContent = String(state.hints);
+
+    // Zone
+    const zoneDef = AW.WorldData.ZONES[state.zone];
+    hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
+
+    // Mastery
+    const stats = engine.getMasteryStats();
+    const pct = stats.total > 0 ? Math.round((stats.mastered / stats.total) * 100) : 0;
+    hudMasteryFill.style.width = `${pct}%`;
+    hudMasteryText.textContent = `${stats.mastered}/${stats.total} Mastered`;
+
+    // Objective
+    hudObjective.textContent = objectiveText;
+  }
+
+  btnLantern.addEventListener("click", () => {
+    engine.sound.init();
+    engine.toggleLantern();
+  });
+
+  btnMute.addEventListener("click", () => {
+    engine.sound.init();
+    const muted = engine.sound.toggleMute();
+    btnMute.textContent = muted ? "🔇" : "🔊";
+  });
+
+  btnOpenCodex.addEventListener("click", () => openCodexModal("quests"));
+  btnOpenMap.addEventListener("click", () => openCodexModal("map"));
+
+  btnNewNotes.addEventListener("click", () => {
+    engine.setPaused(true);
+    gameScreen.hidden = true;
+    setupScreen.hidden = false;
+    if (engine.hasSavedGame()) btnContinueSave.hidden = false;
+  });
+
+  // ================= PORTRAIT GENERATOR =================
+  function buildNpcPortraitSvg(npc) {
+    const c = npc.colors || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
+    if (npc.role === "relic") {
+      return `<svg viewBox="0 0 64 64" width="48" height="48">
+        <polygon points="32,6 50,54 14,54" fill="${c.cloak}" stroke="${c.trim}" stroke-width="2.5"/>
+        <line x1="32" y1="18" x2="32" y2="44" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
+        <line x1="22" y1="30" x2="42" y2="30" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
+      </svg>`;
+    }
+    const eyeColor = npc.role === "guardian" ? c.trim : "#141822";
+    return `<svg viewBox="0 0 64 64" width="48" height="48">
+      <path d="M12 60 L18 34 L46 34 L52 60 Z" fill="${c.cloak}"/>
+      <rect x="28" y="34" width="8" height="26" fill="${c.trim}"/>
+      <circle cx="32" cy="24" r="13" fill="${c.skin}"/>
+      <path d="M17 24 C17 10, 47 10, 47 24 C43 18, 21 18, 17 24 Z" fill="${c.hood}"/>
+      <circle cx="27" cy="25" r="2.2" fill="${eyeColor}"/>
+      <circle cx="37" cy="25" r="2.2" fill="${eyeColor}"/>
+    </svg>`;
+  }
+
+  // ================= ENCOUNTER / DIALOGUE LOGIC =================
+  function openSignModal(text) {
+    engine.setPaused(true);
+    activeEncounter = { type: "sign" };
+    encPortrait.innerHTML = `<span style="font-size:26px">🪧</span>`;
+    encNpcName.textContent = "Carved Signpost";
+    encNpcTitle.textContent = AW.WorldData.ZONES[engine.state.zone].name;
+    encProgressPill.hidden = true;
+    encNarrativeView.hidden = false;
+    encQuestionView.hidden = true;
+    encNarrativeText.textContent = text;
+    btnEncContinue.textContent = "Close";
+    encounterModal.hidden = false;
+  }
+
+  function openNpcEncounter(npc) {
+    engine.setPaused(true);
+    const state = engine.state;
+    const completed = state.completedNpcs.includes(npc.id);
+
+    encPortrait.innerHTML = buildNpcPortraitSvg(npc);
+    encNpcName.textContent = npc.name;
+    encNpcTitle.textContent = npc.title;
+    encProgressPill.hidden = true;
+    encounterModal.hidden = false;
+
+    // Special Case 1: Elder Veyra Victory Celebration
+    if (npc.id === "npc_elder_veyra" && state.seals.length >= 3 && !state.victoryTriggered) {
+      activeEncounter = { type: "victory_elder", npc };
+      encNarrativeView.hidden = false;
+      encQuestionView.hidden = true;
+      encNarrativeText.textContent = npc.victorySpeech;
+      btnEncContinue.textContent = "Restore the Codex ✦";
+      return;
+    }
+
+    // Special Case 2: Wandering Archivist Mael (Spaced-Repetition Review)
+    if (npc.role === "archivist") {
+      if (state.reviewQueue.length > 0) {
+        const qIds = state.reviewQueue.slice(0, 3);
+        activeEncounter = {
+          type: "questions",
+          npc,
+          questionIds: qIds,
+          currentIndex: 0,
+          correctCount: 0,
+          isReview: true
+        };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = `Welcome back! I found ${state.reviewQueue.length} concept(s) that slipped past you earlier. Let's review ${qIds.length} of them now so you can master them for good.`;
+        btnEncContinue.textContent = "Begin Review";
+      } else {
+        activeEncounter = { type: "talk_only", npc };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = npc.afterDone;
+        btnEncContinue.textContent = "Close";
+      }
+      return;
+    }
+
+    // Special Case 3: Already Completed NPC
+    if (completed) {
+      if (npc.role === "healer") {
+        engine.completeNpcEncounter(npc);
+      }
+      activeEncounter = { type: "talk_only", npc };
+      encNarrativeView.hidden = false;
+      encQuestionView.hidden = true;
+      encNarrativeText.textContent = npc.afterDone;
+      btnEncContinue.textContent = "Close";
+      return;
+    }
+
+    // Normal Quest / Shrine Trial Encounter
+    const qIds = state.npcAssignments[npc.id] || [];
+    activeEncounter = {
+      type: "questions",
+      npc,
+      questionIds: qIds,
+      currentIndex: 0,
+      correctCount: 0,
+      isReview: false
+    };
+
+    encNarrativeView.hidden = false;
+    encQuestionView.hidden = true;
+    encNarrativeText.textContent = npc.greeting;
+    btnEncContinue.textContent = npc.role === "guardian" ? "Begin Shrine Trial" : "Accept Riddle";
+  }
+
+  btnEncContinue.addEventListener("click", () => {
+    if (!activeEncounter) return;
+    if (activeEncounter.type === "sign" || activeEncounter.type === "talk_only" || activeEncounter.type === "reward") {
+      closeEncounterModal();
+      return;
+    }
+    if (activeEncounter.type === "victory_elder") {
+      engine.completeNpcEncounter(activeEncounter.npc);
+      closeEncounterModal();
+      openVictoryModal();
+      return;
+    }
+    if (activeEncounter.type === "questions") {
+      renderCurrentQuestion();
+    }
+  });
+
+  function renderCurrentQuestion() {
+    const enc = activeEncounter;
+    const qId = enc.questionIds[enc.currentIndex];
+    const q = engine.state.questionMap[qId];
+    if (!q) {
+      finishEncounterQuestions();
+      return;
+    }
+
+    enc.answered = false;
+    enc.hintUsed = false;
+
+    encNarrativeView.hidden = true;
+    encQuestionView.hidden = false;
+
+    encProgressPill.hidden = false;
+    encProgressPill.textContent = `${enc.isReview ? "Review" : enc.npc.role === "guardian" ? "Trial" : "Riddle"} ${enc.currentIndex + 1} / ${enc.questionIds.length}`;
+
+    const sysMeta = AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general;
+    qSystemPill.textContent = sysMeta.name;
+    qSourcePill.hidden = !q.fromUserNotes;
+    qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
+
+    qNpcIntro.textContent = `"${q.npcIntro}"`;
+    qPrompt.textContent = q.prompt;
+
+    qHintBox.hidden = true;
+    qHintText.textContent = q.hint;
+
+    qFeedbackBox.hidden = true;
+    btnNextQuestion.hidden = true;
+
+    const canHint = engine.state.hints > 0;
+    btnUseHint.disabled = !canHint;
+    btnUseHint.textContent = canHint
+      ? `🏮 Use Lantern Hint (${engine.state.hints} left)`
+      : "🏮 No Hints Left";
+
+    qOptions.innerHTML = "";
+    q.options.forEach((optText, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "q-option-btn";
+      btn.dataset.index = String(idx);
+      btn.innerHTML = `<span class="q-option-key">${idx + 1}</span><span>${escapeHtml(optText)}</span>`;
+      btn.addEventListener("click", () => submitAnswer(idx, q));
+      qOptions.appendChild(btn);
+    });
+  }
+
+  function submitAnswer(selectedIdx, q) {
+    if (!activeEncounter || activeEncounter.answered) return;
+    activeEncounter.answered = true;
+    const isCorrect = selectedIdx === q.correctIndex;
+
+    engine.recordAnswer(q.id, isCorrect);
+    if (isCorrect) activeEncounter.correctCount += 1;
+
+    const buttons = qOptions.querySelectorAll(".q-option-btn");
+    buttons.forEach((btn, idx) => {
+      btn.disabled = true;
+      if (idx === q.correctIndex) btn.classList.add("correct");
+      else if (idx === selectedIdx && !isCorrect) btn.classList.add("wrong");
+    });
+
+    btnUseHint.disabled = true;
+
+    qFeedbackBox.hidden = false;
+    qFeedbackBox.className = `feedback-box ${isCorrect ? "correct" : "wrong"}`;
+    qFeedbackTitle.textContent = isCorrect
+      ? "✦ Correct! Concept recorded in your Codex."
+      : "✕ Not quite — saved to Archivist Mael's review ledger.";
+    qFeedbackExplanation.textContent = q.explanation;
+
+    btnNextQuestion.hidden = false;
+    btnNextQuestion.textContent =
+      activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
+        ? "Next Question →"
+        : "Finish Encounter →";
+  }
+
+  btnUseHint.addEventListener("click", () => {
+    if (!activeEncounter || activeEncounter.answered || activeEncounter.hintUsed) return;
+    if (engine.useHint()) {
+      activeEncounter.hintUsed = true;
+      qHintBox.hidden = false;
+      btnUseHint.disabled = true;
+      btnUseHint.textContent = "🏮 Hint Revealed";
+    }
+  });
+
+  btnNextQuestion.addEventListener("click", () => {
+    if (!activeEncounter) return;
+    activeEncounter.currentIndex += 1;
+    if (activeEncounter.currentIndex < activeEncounter.questionIds.length) {
+      renderCurrentQuestion();
+    } else {
+      finishEncounterQuestions();
+    }
+  });
+
+  function finishEncounterQuestions() {
+    const enc = activeEncounter;
+    const total = enc.questionIds.length;
+    const passed = enc.isReview
+      ? true
+      : enc.npc.role === "guardian"
+      ? enc.correctCount >= Math.max(2, total - 1)
+      : enc.correctCount >= Math.ceil(total / 2);
+
+    encQuestionView.hidden = true;
+    encNarrativeView.hidden = false;
+    encProgressPill.hidden = true;
+
+    if (enc.isReview) {
+      activeEncounter = { type: "reward" };
+      encNarrativeText.textContent =
+        enc.correctCount === total
+          ? `Marvelous! You mastered all ${total} review concept(s). Your Vitality Hearts feel steadier.`
+          : `You answered ${enc.correctCount} of ${total} correctly. Any remaining tricky concepts stay safe in my ledger for next time!`;
+      if (enc.correctCount > 0) {
+        engine.state.hearts = Math.min(engine.state.maxHearts, engine.state.hearts + 1);
+        engine.saveProgress();
+        engine.emitStateUpdate();
+      }
+      btnEncContinue.textContent = "Return to Village";
+      return;
+    }
+
+    if (passed) {
+      engine.completeNpcEncounter(enc.npc);
+      activeEncounter = { type: "reward" };
+      encNarrativeText.textContent = `${enc.npc.rewardText} (${enc.correctCount}/${total} correct)`;
+      btnEncContinue.textContent = "Continue Journey";
+    } else {
+      activeEncounter = { type: "reward" };
+      encNarrativeText.textContent = `You answered ${enc.correctCount} of ${total} correctly. Study the explanations in your Codex or speak with Archivist Mael in Crossroads Haven, then challenge me again whenever you are ready!`;
+      btnEncContinue.textContent = "I'll Return Prepared";
+    }
+  }
+
+  function closeEncounterModal() {
+    encounterModal.hidden = true;
+    activeEncounter = null;
+    engine.setPaused(false);
+  }
+
+  btnCloseEncounter.addEventListener("click", closeEncounterModal);
+
+  // ================= CODEX & MAP MODAL =================
+  function openCodexModal(defaultTab = "quests") {
+    if (!engine.state) return;
+    engine.setPaused(true);
+    codexDeckSubtitle.textContent = `Active Deck: ${engine.state.deckMeta.deckName} (${engine.state.deckMeta.totalDeckQuestions} concepts)`;
+    switchCodexTab(defaultTab);
+    codexModal.hidden = false;
+  }
+
+  function closeCodexModal() {
+    codexModal.hidden = true;
+    engine.setPaused(false);
+  }
+
+  btnCloseCodex.addEventListener("click", closeCodexModal);
+
+  codexTabs.forEach((tabBtn) => {
+    tabBtn.addEventListener("click", () => switchCodexTab(tabBtn.dataset.tab));
+  });
+
+  function switchCodexTab(tabName) {
+    codexTabs.forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+    tabQuests.hidden = tabName !== "quests";
+    tabMastery.hidden = tabName !== "mastery";
+    tabMap.hidden = tabName !== "map";
+
+    if (tabName === "quests") renderQuestsTab();
+    if (tabName === "mastery") renderMasteryTab();
+    if (tabName === "map") renderMapTab();
+  }
+
+  function renderQuestsTab() {
+    const state = engine.state;
+    const items = AW.WorldData.QUEST_DEFS.map((q) => {
+      const done = state.completedQuests.includes(q.id);
+      const badge = done
+        ? `<span class="pill pill-emerald">Completed</span>`
+        : `<span class="pill ${q.type === "Main Quest" ? "pill-gold" : "pill-cyan"}">${escapeHtml(q.type)}</span>`;
+      return `<div class="codex-item">
+        <div class="codex-item-head">
+          <strong>${escapeHtml(q.title)} <span class="muted">• ${escapeHtml(q.zone)}</span></strong>
+          ${badge}
+        </div>
+        <p>${escapeHtml(q.description)}</p>
+      </div>`;
+    });
+    tabQuests.innerHTML = `<div class="codex-list">${items.join("")}</div>`;
+  }
+
+  function renderMasteryTab() {
+    const state = engine.state;
+    const ids = state.deckMeta.deckIds || Object.keys(state.questionMap);
+    const rows = ids.map((id) => {
+      const q = state.questionMap[id];
+      if (!q) return "";
+      const m = state.mastery[id];
+      const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
+      let statusPill = `<span class="pill pill-muted">Unseen</span>`;
+      if (m && m.mastered) statusPill = `<span class="pill pill-emerald">Mastered</span>`;
+      else if (m && m.needsReview) statusPill = `<span class="pill pill-crimson">Needs Review</span>`;
+
+      return `<div class="codex-item">
+        <div class="codex-item-head">
+          <strong>${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
+          ${statusPill}
+        </div>
+        <p>${escapeHtml(q.sourceSnippet || q.explanation)}</p>
+      </div>`;
+    });
+    tabMastery.innerHTML = `<div class="codex-list">${rows.join("")}</div>`;
+  }
+
+  function renderMapTab() {
+    const state = engine.state;
+    const nodes = [
+      { id: "osseon", cls: "map-pos-osseon", seal: "seal_structure", sealLabel: "🦴 Seal of Structure" },
+      { id: "synapse", cls: "map-pos-synapse", seal: "seal_signal", sealLabel: "⚡ Seal of Signal" },
+      { id: "crossroads", cls: "map-pos-crossroads", seal: null, sealLabel: "🏮 Starting Sanctuary" },
+      { id: "cardia", cls: "map-pos-cardia", seal: "seal_flow", sealLabel: "❤️ Seal of Flow" }
+    ];
+
+    const html = nodes
+      .map((n) => {
+        const z = AW.WorldData.ZONES[n.id];
+        const isCurrent = state.zone === n.id;
+        const hasSeal = n.seal && state.seals.includes(n.seal);
+        const pill = isCurrent
+          ? `<span class="pill pill-gold">You Are Here</span>`
+          : hasSeal
+          ? `<span class="pill pill-emerald">Seal Claimed</span>`
+          : `<span class="pill pill-muted">${n.sealLabel}</span>`;
+        return `<div class="map-node ${n.cls} ${isCurrent ? "current" : ""}">
+          <h4>${escapeHtml(z.name)}</h4>
+          <p>${escapeHtml(z.subtitle)}</p>
+          ${pill}
+        </div>`;
+      })
+      .join("");
+
+    tabMap.innerHTML = `
+      <p class="muted" style="margin-top:0">Walk along the North, East, or West paths out of Crossroads Haven to travel between villages.</p>
+      <div class="world-map-grid">${html}</div>
+    `;
+  }
+
+  // ================= VICTORY MODAL =================
+  function openVictoryModal() {
+    engine.setPaused(true);
+    const stats = engine.getMasteryStats();
+    const acc = stats.attempts > 0 ? Math.round((stats.correct / stats.attempts) * 100) : 100;
+    victoryStats.innerHTML = `
+      <div class="stat-tile">
+        <span class="stat-num">${stats.mastered}/${stats.total}</span>
+        <span class="stat-label">Concepts Mastered</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-num">${acc}%</span>
+        <span class="stat-label">Answer Accuracy</span>
+      </div>
+      <div class="stat-tile">
+        <span class="stat-num">${engine.state.seals.length}/3</span>
+        <span class="stat-label">Seals Restored</span>
+      </div>
+    `;
+    victoryModal.hidden = false;
+  }
+
+  btnVictoryContinue.addEventListener("click", () => {
+    victoryModal.hidden = true;
+    engine.setPaused(false);
+  });
+
+  btnVictoryNewNotes.addEventListener("click", () => {
+    victoryModal.hidden = true;
+    gameScreen.hidden = true;
+    setupScreen.hidden = false;
+  });
+
+  // ================= KEYBOARD & TOUCH CONTROLS =================
+  window.addEventListener("keydown", (e) => {
+    if (gameScreen.hidden) return;
+
+    // Prevent page scrolling on arrow keys / Space during gameplay
+    if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+      if (document.activeElement && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+      }
+    }
+
+    // Modal shortcuts
+    if (!encounterModal.hidden) {
+      if (e.code === "Escape") {
+        closeEncounterModal();
+        return;
+      }
+      if (!encQuestionView.hidden && activeEncounter && !activeEncounter.answered) {
+        const num = Number(e.key);
+        if (num >= 1 && num <= 4) {
+          const btn = qOptions.querySelector(`[data-index="${num - 1}"]`);
+          if (btn) btn.click();
+        }
+      } else if (e.code === "Enter" || e.code === "Space") {
+        if (!encNarrativeView.hidden) btnEncContinue.click();
+        else if (!btnNextQuestion.hidden) btnNextQuestion.click();
+      }
+      return;
+    }
+
+    if (!codexModal.hidden) {
+      if (e.code === "Escape" || e.code === "KeyC" || e.code === "KeyM") {
+        closeCodexModal();
+      }
+      return;
+    }
+
+    if (!victoryModal.hidden) {
+      if (e.code === "Escape") {
+        victoryModal.hidden = true;
+        engine.setPaused(false);
+      }
+      return;
+    }
+
+    engine.sound.init();
+    engine.keys[e.code] = true;
+
+    if (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") {
+      engine.interact();
+    } else if (e.code === "KeyL") {
+      engine.toggleLantern();
+    } else if (e.code === "KeyC") {
+      openCodexModal("quests");
+    } else if (e.code === "KeyM") {
+      openCodexModal("map");
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    engine.keys[e.code] = false;
+  });
+
+  // Clicking on the canvas near an NPC triggers interact
+  canvas.addEventListener("click", () => {
+    if (!engine.paused && !gameScreen.hidden) {
+      engine.sound.init();
+      engine.interact();
+    }
+  });
+
+  // Touch D-Pad
+  const dirVectors = {
+    up: { x: 0, y: -1 },
+    down: { x: 0, y: 1 },
+    left: { x: -1, y: 0 },
+    right: { x: 1, y: 0 }
+  };
+
+  document.querySelectorAll(".dpad-btn").forEach((btn) => {
+    const dir = dirVectors[btn.dataset.dir];
+    const start = (e) => {
+      e.preventDefault();
+      engine.sound.init();
+      engine.touchDir = { ...dir };
+    };
+    const end = (e) => {
+      e.preventDefault();
+      engine.touchDir = { x: 0, y: 0 };
+    };
+    btn.addEventListener("pointerdown", start);
+    btn.addEventListener("pointerup", end);
+    btn.addEventListener("pointercancel", end);
+    btn.addEventListener("pointerleave", end);
+  });
+
+  document.getElementById("touch-interact").addEventListener("click", () => {
+    engine.sound.init();
+    engine.interact();
+  });
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+})();
