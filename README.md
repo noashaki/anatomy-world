@@ -4,10 +4,11 @@ A mysterious, top-down 2D adventure game inspired by classic *The Legend of Zeld
 
 ## Features
 
-- **Study Notes Upload & AI Archivist Agent**:
-  - Upload `.txt`, `.md`, `.csv`, or text-based `.pdf` study notes (or paste notes directly) at the start of the game.
-  - **Smart Local Analyzer** works instantly with zero setup or API keys—extracting anatomical concepts, classifying them into body systems, and generating multiple-choice riddles, hints, and note-grounded explanations.
-  - **Optional Live AI Agent Mode**: Connect your own **Gemini 2.5 Flash** or **OpenAI GPT-4o-mini** API key (stored only in your browser session) for full LLM-crafted in-world anatomy encounters.
+- **Study Notes & Diagrams Upload + AI Archivist Agent**:
+  - Upload `.docx`, `.md`, `.html`, `.txt`, `.csv`, `.pdf`, or diagram images (`.png`, `.jpg`, `.webp`, `.gif`, `.svg`), drag-and-drop multiple files, or paste screenshots (`Cmd+V` / `Ctrl+V`) directly at the Archivist's Desk.
+  - **Automatic Diagram Extraction & Display**: Extracts images embedded inside `.docx`, `.html`, Markdown (`![alt](...)`), and `.pdf` files, lets you review/label diagrams before starting, and displays zoomable anatomy diagrams right inside NPC encounters and the Anatomical Codex.
+  - **Smart Local Analyzer** works instantly with zero setup or API keys—extracting anatomical concepts and linking diagrams to matching (or visual-identification) multiple-choice riddles, hints, and note-grounded explanations.
+  - **Optional Live Multimodal AI Agent Mode**: Connect your own **Gemini 2.5 Flash** or **OpenAI GPT-4o-mini** API key (stored only in your browser session) so the AI visually inspects your study notes and diagrams to craft in-world encounters.
   - **Built-in Anatomy Codex**: Play immediately with 24 handcrafted human anatomy questions across major body systems.
 - **Mysterious Multi-Village World (*The Veiled Corpus*)**:
   - **Crossroads Haven**: Lantern-lit sanctuary featuring Elder Veyra, Apothecary Soren, and Wandering Archivist Mael.

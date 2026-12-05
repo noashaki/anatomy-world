@@ -28,12 +28,27 @@
             <button id="btn-load-sample" type="button" class="btn-ghost-sm">Load Sample Notes</button>
           </div>
 
-          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload study notes file">
-            <input id="file-input" type="file" accept=".txt,.md,.markdown,.csv,.pdf" hidden />
+          <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload study notes or diagram images">
+            <input
+              id="file-input"
+              type="file"
+              accept=".txt,.md,.markdown,.csv,.pdf,.html,.htm,.docx,image/*"
+              multiple
+              hidden
+            />
             <div class="drop-icon">📜</div>
-            <p class="drop-title">Drop your notes here or <span class="accent-link">browse files</span></p>
-            <p class="drop-sub">Supports <code>.txt</code>, <code>.md</code>, <code>.csv</code>, or text-based <code>.pdf</code></p>
+            <p class="drop-title">Drop notes or diagrams here, <span class="accent-link">browse files</span>, or paste images (<kbd>⌘V</kbd>/<kbd>Ctrl+V</kbd>)</p>
+            <p class="drop-sub">Supports <code>.docx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, <code>.pdf</code>, plus <code>.png</code> / <code>.jpg</code> / <code>.webp</code> diagrams</p>
             <p id="file-status" class="file-status" hidden></p>
+          </div>
+
+          <div id="attached-images-section" class="attached-images-section" hidden>
+            <div class="attached-head">
+              <span class="field-label" style="margin:0">Attached Study Diagrams (<span id="attached-images-count">0</span>)</span>
+              <button id="btn-add-more-images" type="button" class="btn-ghost-sm">+ Add Image</button>
+              <input id="image-only-input" type="file" accept="image/*" multiple hidden />
+            </div>
+            <div id="attached-images-grid" class="attached-images-grid"></div>
           </div>
 
           <label for="notes-textarea" class="field-label">Or paste / edit your anatomy notes directly:</label>
@@ -212,9 +227,17 @@
         <div class="q-meta-row">
           <span id="q-system-pill" class="pill pill-cyan">Nervous System</span>
           <span id="q-source-pill" class="pill pill-gold" hidden>From Your Notes</span>
+          <span id="q-image-pill" class="pill pill-emerald" hidden>🖼 Study Diagram</span>
           <span id="q-diff-pill" class="pill pill-muted">Novice</span>
         </div>
         <p id="q-npc-intro" class="q-npc-intro"></p>
+        <div id="q-image-wrap" class="q-image-wrap" hidden>
+          <img id="q-image-el" class="q-image-el" alt="Anatomy diagram from your study notes" />
+          <div class="q-image-bar">
+            <span class="muted">Diagram from your study notes</span>
+            <button id="btn-zoom-q-image" type="button" class="btn-ghost-sm">🔍 Zoom Diagram</button>
+          </div>
+        </div>
         <p id="q-prompt" class="q-prompt"></p>
 
         <div id="q-hint-box" class="hint-box" hidden>
@@ -273,6 +296,15 @@
         <button id="btn-victory-continue" type="button" class="btn-primary">Continue Exploring</button>
         <button id="btn-victory-new-notes" type="button" class="btn-secondary">Upload New Study Notes</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= IMAGE ZOOM LIGHTBOX ================= -->
+  <div id="image-lightbox" class="modal-backdrop lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="Zoomed Study Diagram">
+    <div class="lightbox-card">
+      <button id="btn-close-lightbox" type="button" class="btn-icon-close lightbox-close" aria-label="Close zoom">✕</button>
+      <img id="lightbox-img" class="lightbox-img" alt="Zoomed study diagram" />
+      <p id="lightbox-caption" class="lightbox-caption"></p>
     </div>
   </div>
 
