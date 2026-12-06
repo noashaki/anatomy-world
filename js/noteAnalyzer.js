@@ -1489,13 +1489,10 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
 
   async function analyzeNotesWithGemini(notesText, apiKey, onLog, studyImages) {
     const log = onLog || function () {};
-    log("Contacting Gemini AI Agent to analyze your anatomy notes" + (studyImages.length ? ` and ${studyImages.length} diagram(s)` : "") + "...");
-    const endpoint =
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" +
-      encodeURIComponent(apiKey.trim());
+    const models = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"];
 
     const parts = [{ text: buildLLMPrompt(notesText, studyImages) }];
-    for (let i = 0; i < Math.min(studyImages.length, 8); i++) {
+    for (let i = 0; i < Math.min(studyImages.length, 6); i++) {
       const parsedImg = parseDataUrlParts(studyImages[i].dataUrl);
       if (parsedImg) {
         parts.push({ text: `Attached Image ${i} (${studyImages[i].caption}):` });
@@ -1503,42 +1500,96 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
       }
     }
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.4,
-          responseMimeType: "application/json"
-        }
-      })
-    });
+    let lastErr = null;
+    for (const modelName of models) {
+      try {
+        log(`Contacting ${modelName} AI Agent to analyze your notes` + (studyImages.length ? ` and ${studyImages.length} diagram(s)` : "") + "...");
+        const endpoint =
+          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=` +
+          encodeURIComponent(apiKey.trim());
 
-    if (!response.ok) {
-      const errText = await response.text().catch(() => "");
-      throw new Error(`Gemini API error (${response.status}): ${errText.slice(0, 160) || response.statusText}`);
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: {
+              temperature: 0.4,
+              responseMimeType: "application/json"
+            }
+          })
+        });
+
+        if (!response.ok) {
+          const errText = await response.text().catch(() => "");
+          // If key is invalid (400/401/403), don't retry other models
+          const err = new Error(`Gemini API error (${response.status}): ${errText.slice(0, 160) || response.statusText}`);
+          if (response.status === 400 || response.status === 401 || response.status === 403) {
+            throw err;
+          }
+          lastErr = err;
+          log(`${modelName} busy (${response.status}), trying next free-tier Gemini model...`);
+          continue;
+        }
+
+        const data = await response.json();
+        const text =
+          data &&
+          data.candidates &&
+          data.candidates[0] &&
+          data.candidates[0].content &&
+          data.candidates[0].content.parts &&
+          data.candidates[0].content.parts[0] &&
+          data.candidates[0].content.parts[0].text;
+
+        if (!text) throw new Error("Gemini returned an empty response.");
+
+        const jsonText = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+        const parsed = JSON.parse(jsonText);
+        let questions = normalizeLLMQuestions(parsed, studyImages);
+        if (questions.length === 0) throw new Error("AI response did not contain valid questions.");
+        questions = attachImagesToQuestions(questions, studyImages, log);
+        log(`${modelName} crafted ${questions.length} in-world anatomy encounters from your notes.`);
+        return questions;
+      } catch (err) {
+        lastErr = err;
+        if (/400|401|403|API_KEY_INVALID/i.test(err.message)) throw err;
+      }
     }
 
-    const data = await response.json();
-    const text =
-      data &&
-      data.candidates &&
-      data.candidates[0] &&
-      data.candidates[0].content &&
-      data.candidates[0].content.parts &&
-      data.candidates[0].content.parts[0] &&
-      data.candidates[0].content.parts[0].text;
+    throw lastErr || new Error("Gemini request failed.");
+  }
 
-    if (!text) throw new Error("Gemini returned an empty response.");
+  async function analyzeNotesWithChromeNano(notesText, onLog, studyImages) {
+    const log = onLog || function () {};
+    const lmApi =
+      (typeof window !== "undefined" && window.LanguageModel) ||
+      (typeof window !== "undefined" && window.ai && window.ai.languageModel);
 
-    const jsonText = text.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(jsonText);
-    let questions = normalizeLLMQuestions(parsed, studyImages);
-    if (questions.length === 0) throw new Error("AI response did not contain valid questions.");
-    questions = attachImagesToQuestions(questions, studyImages, log);
-    log(`Gemini AI Agent crafted ${questions.length} in-world anatomy encounters from your notes.`);
-    return questions;
+    if (!lmApi || typeof lmApi.create !== "function") {
+      throw new Error(
+        "Chrome Built-in Gemini Nano is not enabled in this browser. Use the free Gemini API key option or Smart Local Analyzer."
+      );
+    }
+
+    log("Starting Chrome's on-device Gemini Nano (no API key needed)...");
+    const session = await lmApi.create({
+      systemPrompt: "You generate strictly valid JSON human anatomy RPG multiple-choice questions from study notes."
+    });
+    try {
+      const prompt = buildLLMPrompt(notesText.slice(0, 6000), studyImages);
+      const raw = await session.prompt(prompt);
+      const match = String(raw || "").match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("Gemini Nano did not return JSON.");
+      const parsed = JSON.parse(match[0]);
+      let questions = normalizeLLMQuestions(parsed, studyImages);
+      if (questions.length === 0) throw new Error("Gemini Nano returned no valid questions.");
+      questions = attachImagesToQuestions(questions, studyImages, log);
+      log(`Chrome Built-in Gemini Nano crafted ${questions.length} questions on-device!`);
+      return questions;
+    } finally {
+      if (session && typeof session.destroy === "function") session.destroy();
+    }
   }
 
   async function analyzeNotesWithOpenAI(notesText, apiKey, onLog, studyImages) {
@@ -1607,6 +1658,15 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
         questions = analyzeNotesLocally(trimmed, log, studyImages);
         modeUsed = "local-fallback";
       }
+    } else if (provider === "chrome-nano") {
+      try {
+        questions = await analyzeNotesWithChromeNano(trimmed, log, studyImages);
+        modeUsed = "chrome-nano";
+      } catch (err) {
+        log(`${err.message} Falling back to Smart Local Analyzer...`);
+        questions = analyzeNotesLocally(trimmed, log, studyImages);
+        modeUsed = "local-fallback";
+      }
     } else if (provider === "openai" && apiKey && apiKey.trim()) {
       try {
         questions = await analyzeNotesWithOpenAI(trimmed, apiKey, log, studyImages);
@@ -1617,6 +1677,9 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
         modeUsed = "local-fallback";
       }
     } else {
+      if (provider === "gemini") {
+        log("No Gemini API key entered — running Smart Local Analyzer (paste a free key from aistudio.google.com/apikey for Gemini AI).");
+      }
       questions = analyzeNotesLocally(trimmed, log, studyImages);
       modeUsed = "local";
     }
@@ -1640,34 +1703,147 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
     };
   }
 
-  // Assigns questions across all NPCs & Shrine Guardians, prioritizing user notes (and diagram questions!) first
+  function createManualQuestion({
+    questionType,
+    topic,
+    system,
+    prompt,
+    answer,
+    options,
+    correctIndex,
+    hint,
+    explanation,
+    imageUrl,
+    imageCaption
+  }) {
+    const cleanPrompt = cleanText(prompt);
+    if (!cleanPrompt || cleanPrompt.length < 4) {
+      throw new Error("Please enter a question prompt.");
+    }
+
+    const validSystems = new Set(["skeletal", "circulatory", "nervous", "respiratory", "muscular", "general"]);
+    const resolvedSystem =
+      system && validSystems.has(system) && system !== "general"
+        ? system
+        : classifySystem(`${topic || ""} ${cleanPrompt} ${answer || ""}`);
+    const cleanTopic = cleanText(topic) || truncate(cleanPrompt.replace(/\?$/, ""), 36);
+    const idSeed = cleanPrompt + (answer || "") + Date.now() + Math.random();
+
+    if (questionType === "flashcard") {
+      const cleanAnswer = (answer || "").trim();
+      if (!cleanAnswer) {
+        throw new Error("Please enter the answer to reveal for your flashcard.");
+      }
+      return {
+        id: "manual-fc-" + hashString(idSeed),
+        questionType: "flashcard",
+        topic: cleanTopic,
+        system: resolvedSystem,
+        difficulty: "adept",
+        npcIntro: pickIntro(resolvedSystem, Math.floor(Math.random() * 10)),
+        prompt: cleanPrompt,
+        answer: cleanAnswer,
+        options: [],
+        correctIndex: -1,
+        hint: cleanText(hint) || `Think within the ${(window.AnatomyWorld.SYSTEM_META[resolvedSystem] || window.AnatomyWorld.SYSTEM_META.general).name}.`,
+        explanation: cleanAnswer,
+        sourceSnippet: `Flashcard: ${truncate(cleanAnswer, 140)}`,
+        imageUrl: imageUrl || null,
+        imageCaption: imageCaption || cleanTopic,
+        fromUserNotes: true,
+        isManual: true
+      };
+    }
+
+    // Multiple Choice
+    const cleanOpts = (options || []).map((o) => cleanText(String(o || ""))).filter(Boolean);
+    if (cleanOpts.length < 2) {
+      throw new Error("Please fill in at least 2 answer choices for a multiple-choice question.");
+    }
+    const rawOpts = (options || []).map((o) => cleanText(String(o || "")));
+    let chosenIdx = Number(correctIndex);
+    if (!Number.isInteger(chosenIdx) || chosenIdx < 0 || chosenIdx >= rawOpts.length || !rawOpts[chosenIdx]) {
+      throw new Error("Please make sure the selected correct answer option is not empty.");
+    }
+
+    const correctText = rawOpts[chosenIdx];
+    const finalOptions = rawOpts.filter(Boolean);
+    const finalCorrectIdx = finalOptions.indexOf(correctText);
+
+    return {
+      id: "manual-mcq-" + hashString(idSeed),
+      questionType: "mcq",
+      topic: cleanTopic,
+      system: resolvedSystem,
+      difficulty: "adept",
+      npcIntro: pickIntro(resolvedSystem, Math.floor(Math.random() * 10)),
+      prompt: cleanPrompt,
+      options: finalOptions,
+      correctIndex: finalCorrectIdx,
+      hint: cleanText(hint) || buildHintForTerm(correctText, resolvedSystem),
+      explanation: cleanText(explanation) || `Correct answer: ${correctText}.`,
+      sourceSnippet: `Custom MCQ — Answer: ${correctText}`,
+      imageUrl: imageUrl || null,
+      imageCaption: imageCaption || cleanTopic,
+      fromUserNotes: true,
+      isManual: true
+    };
+  }
+
+  function buildManualDeck(manualQuestions) {
+    return {
+      deckName: "My Custom Study Deck",
+      modeUsed: "manual",
+      createdAt: new Date().toISOString(),
+      imageCount: (manualQuestions || []).filter((q) => Boolean(q.imageUrl)).length,
+      questions: (manualQuestions || []).map((q) => ({ ...q }))
+    };
+  }
+
+  // Assigns questions across all NPCs & Shrine Guardians, prioritizing manual questions (in user order!) then user notes
   function assignDeckToEncounters(deck, npcsByZone) {
-    // Prioritize questions that include study diagrams so the player sees their images early!
-    const userQs = deck.questions
-      .filter((q) => q.fromUserNotes)
+    const manualQs = deck.questions.filter((q) => q.isManual);
+    const noteQs = deck.questions
+      .filter((q) => q.fromUserNotes && !q.isManual)
       .sort((a, b) => (b.imageUrl ? 1 : 0) - (a.imageUrl ? 1 : 0));
+    const userQs = [...manualQs, ...noteQs];
     const fallbackQs = window.AnatomyWorld.FALLBACK_QUESTIONS.slice();
     const usedIds = new Set();
+    let cycleCursor = 0;
 
-    function takeQuestion(preferredSystems) {
-      let found = userQs.find((q) => !usedIds.has(q.id) && preferredSystems.includes(q.system));
+    function takeQuestion(preferredSystems, excludeIds) {
+      const blocked = excludeIds || new Set();
+      // 1. Unused manual question matching preferred system (keeps user's MCQ/Flashcard mix in order!)
+      let found = manualQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id) && preferredSystems.includes(q.system));
+      // 2. Any unused manual question so every typed question is asked right away
       if (!found) {
-        found = userQs.find((q) => !usedIds.has(q.id));
+        found = manualQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id));
       }
-      if (!found && userQs.length >= 6) {
-        const matchingCycle = userQs.filter((q) => preferredSystems.includes(q.system));
-        const pool = matchingCycle.length > 0 ? matchingCycle : userQs;
-        found = pool[usedIds.size % pool.length];
+      // 3. Unused note question matching preferred system
+      if (!found) {
+        found = noteQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id) && preferredSystems.includes(q.system));
+      }
+      // 4. Any unused note question
+      if (!found) {
+        found = noteQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id));
+      }
+      // 5. If playing a pure manual/user deck with >= 2 questions, cycle evenly without repeating on the same NPC
+      if (!found && userQs.length >= 2 && (deck.modeUsed === "manual" || userQs.length >= 6)) {
+        const matchingCycle = userQs.filter((q) => preferredSystems.includes(q.system) && !blocked.has(q.id));
+        const anyCycle = userQs.filter((q) => !blocked.has(q.id));
+        const pool = matchingCycle.length > 0 ? matchingCycle : anyCycle.length > 0 ? anyCycle : userQs;
+        found = pool[cycleCursor++ % pool.length];
         if (found) return found.id;
       }
+      // 6. Built-in matching system
       if (!found) {
-        found = fallbackQs.find((q) => !usedIds.has(q.id) && preferredSystems.includes(q.system));
+        found = fallbackQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id) && preferredSystems.includes(q.system));
       }
       if (!found) {
-        found = fallbackQs.find((q) => !usedIds.has(q.id));
+        found = fallbackQs.find((q) => !usedIds.has(q.id) && !blocked.has(q.id));
       }
       if (!found) {
-        found = deck.questions[usedIds.size % deck.questions.length] || fallbackQs[0];
+        found = deck.questions[cycleCursor++ % deck.questions.length] || fallbackQs[0];
         return found.id;
       }
       usedIds.add(found.id);
@@ -1686,8 +1862,11 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
     for (const npc of allNpcs) {
       if (!npc.questionCount || npc.role === "archivist") continue;
       const qIds = [];
+      const npcSeen = new Set();
       for (let i = 0; i < npc.questionCount; i++) {
-        qIds.push(takeQuestion(npc.preferredSystems || ["general"]));
+        const qId = takeQuestion(npc.preferredSystems || ["general"], npcSeen);
+        qIds.push(qId);
+        npcSeen.add(qId);
       }
       assignments[npc.id] = qIds;
     }
@@ -1703,6 +1882,8 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
     analyzeStudyNotes,
     analyzeNotesLocally,
     buildBuiltinDeck,
+    createManualQuestion,
+    buildManualDeck,
     assignDeckToEncounters,
     classifySystem
   };

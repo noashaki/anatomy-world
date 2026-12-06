@@ -4,6 +4,32 @@
   // DOM Elements — Setup Screen
   const setupScreen = document.getElementById("setup-screen");
   const gameScreen = document.getElementById("game-screen");
+  const tabBtnNotes = document.getElementById("tab-btn-notes");
+  const tabBtnManual = document.getElementById("tab-btn-manual");
+  const paneNotes = document.getElementById("pane-notes");
+  const paneManual = document.getElementById("pane-manual");
+  const manualCountBadge = document.getElementById("manual-count-badge");
+  const btnTypeFlashcard = document.getElementById("btn-type-flashcard");
+  const btnTypeMcq = document.getElementById("btn-type-mcq");
+  const manualTopic = document.getElementById("manual-topic");
+  const manualSystem = document.getElementById("manual-system");
+  const manualPrompt = document.getElementById("manual-prompt");
+  const manualFlashcardFields = document.getElementById("manual-flashcard-fields");
+  const manualAnswer = document.getElementById("manual-answer");
+  const manualMcqFields = document.getElementById("manual-mcq-fields");
+  const manualOptInputs = [0, 1, 2, 3].map((i) => document.getElementById(`manual-opt-${i}`));
+  const manualExplanation = document.getElementById("manual-explanation");
+  const manualHint = document.getElementById("manual-hint");
+  const btnManualImg = document.getElementById("btn-manual-img");
+  const manualImgInput = document.getElementById("manual-img-input");
+  const manualImgName = document.getElementById("manual-img-name");
+  const btnAddManualQ = document.getElementById("btn-add-manual-q");
+  const btnPlayManualOnly = document.getElementById("btn-play-manual-only");
+  const manualError = document.getElementById("manual-error");
+  const manualListWrap = document.getElementById("manual-list-wrap");
+  const manualQList = document.getElementById("manual-q-list");
+  const btnClearManual = document.getElementById("btn-clear-manual");
+
   const dropZone = document.getElementById("drop-zone");
   const fileInput = document.getElementById("file-input");
   const fileStatus = document.getElementById("file-status");
@@ -17,6 +43,8 @@
   const aiProvider = document.getElementById("ai-provider");
   const apiKeyWrap = document.getElementById("api-key-wrap");
   const apiKeyInput = document.getElementById("api-key-input");
+  const apiKeyHelpLink = document.getElementById("api-key-help-link");
+  const rememberApiKey = document.getElementById("remember-api-key");
   const agentStatusPill = document.getElementById("agent-status-pill");
   const btnAnalyze = document.getElementById("btn-analyze");
   const btnPlayBuiltin = document.getElementById("btn-play-builtin");
@@ -58,6 +86,7 @@
   const btnEncContinue = document.getElementById("btn-enc-continue");
   const encQuestionView = document.getElementById("enc-question-view");
   const qSystemPill = document.getElementById("q-system-pill");
+  const qTypePill = document.getElementById("q-type-pill");
   const qSourcePill = document.getElementById("q-source-pill");
   const qImagePill = document.getElementById("q-image-pill");
   const qDiffPill = document.getElementById("q-diff-pill");
@@ -69,6 +98,13 @@
   const qHintBox = document.getElementById("q-hint-box");
   const qHintText = document.getElementById("q-hint-text");
   const qOptions = document.getElementById("q-options");
+  const qFlashcardArea = document.getElementById("q-flashcard-area");
+  const fcScratchpad = document.getElementById("fc-scratchpad");
+  const btnRevealAnswer = document.getElementById("btn-reveal-answer");
+  const fcAnswerBox = document.getElementById("fc-answer-box");
+  const fcAnswerText = document.getElementById("fc-answer-text");
+  const fcRatingBox = document.getElementById("fc-rating-box");
+  const fcRatingScale = document.getElementById("fc-rating-scale");
   const qFeedbackBox = document.getElementById("q-feedback-box");
   const qFeedbackTitle = document.getElementById("q-feedback-title");
   const qFeedbackExplanation = document.getElementById("q-feedback-explanation");
@@ -96,10 +132,31 @@
   const btnCloseLightbox = document.getElementById("btn-close-lightbox");
 
   // State
+  const CUSTOM_Q_STORAGE_KEY = "anatomy_world_custom_questions_v1";
   let uploadedFileName = null;
   let attachedImages = [];
+  let manualQuestions = loadManualQuestionsFromStorage();
+  let manualQuestionType = "flashcard";
+  let pendingManualImage = null;
   let preparedDeck = null;
   let activeEncounter = null;
+
+  function loadManualQuestionsFromStorage() {
+    try {
+      const raw = localStorage.getItem(CUSTOM_Q_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function saveManualQuestionsToStorage() {
+    try {
+      localStorage.setItem(CUSTOM_Q_STORAGE_KEY, JSON.stringify(manualQuestions));
+    } catch (_) {}
+  }
 
   const engine = new AW.GameEngine(canvas, {
     onStateChange: renderHud,
@@ -111,10 +168,173 @@
     btnContinueSave.hidden = false;
   }
 
-  // ================= SETUP SCREEN LOGIC =================
-  aiProvider.addEventListener("change", () => {
-    apiKeyWrap.hidden = aiProvider.value === "local";
+  // ================= MANUAL QUESTION BUILDER =================
+  function switchSetupMode(mode) {
+    tabBtnNotes.classList.toggle("active", mode === "notes");
+    tabBtnManual.classList.toggle("active", mode === "manual");
+    paneNotes.hidden = mode !== "notes";
+    paneManual.hidden = mode !== "manual";
+  }
+
+  tabBtnNotes.addEventListener("click", () => switchSetupMode("notes"));
+  tabBtnManual.addEventListener("click", () => switchSetupMode("manual"));
+
+  function setManualType(qtype) {
+    manualQuestionType = qtype;
+    btnTypeFlashcard.classList.toggle("active", qtype === "flashcard");
+    btnTypeMcq.classList.toggle("active", qtype === "mcq");
+    manualFlashcardFields.hidden = qtype !== "flashcard";
+    manualMcqFields.hidden = qtype !== "mcq";
+    manualError.hidden = true;
+  }
+
+  btnTypeFlashcard.addEventListener("click", () => setManualType("flashcard"));
+  btnTypeMcq.addEventListener("click", () => setManualType("mcq"));
+
+  btnManualImg.addEventListener("click", () => manualImgInput.click());
+  manualImgInput.addEventListener("change", async () => {
+    if (!manualImgInput.files || !manualImgInput.files[0]) return;
+    try {
+      const imgObj = await AW.NoteAnalyzer.createStudyImageFromFile(manualImgInput.files[0]);
+      pendingManualImage = imgObj;
+      manualImgName.textContent = imgObj.name;
+    } catch (err) {
+      manualError.textContent = err.message;
+      manualError.hidden = false;
+    } finally {
+      manualImgInput.value = "";
+    }
   });
+
+  function renderManualQuestionsList() {
+    manualCountBadge.textContent = String(manualQuestions.length);
+    manualListWrap.hidden = manualQuestions.length === 0;
+    btnPlayManualOnly.hidden = manualQuestions.length === 0;
+    manualQList.innerHTML = "";
+
+    manualQuestions.forEach((q, idx) => {
+      const li = document.createElement("li");
+      li.className = "deck-preview-row";
+      const typeTag = q.questionType === "flashcard" ? "🃏 Flashcard (1–10)" : "☑️ Multiple Choice";
+      const imgTag = q.imageUrl ? " • 🖼" : "";
+
+      const textWrap = document.createElement("div");
+      textWrap.className = "deck-preview-text";
+      textWrap.innerHTML = `<div class="deck-preview-topic"><strong>${idx + 1}. ${escapeHtml(q.topic)}</strong> <span class="muted">• ${typeTag}${imgTag}</span></div><div class="deck-preview-prompt">${escapeHtml(q.prompt)}</div>`;
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "deck-remove-btn";
+      delBtn.title = "Remove question";
+      delBtn.textContent = "✕";
+      delBtn.addEventListener("click", () => {
+        manualQuestions.splice(idx, 1);
+        saveManualQuestionsToStorage();
+        renderManualQuestionsList();
+      });
+
+      li.appendChild(textWrap);
+      li.appendChild(delBtn);
+      manualQList.appendChild(li);
+    });
+  }
+
+  renderManualQuestionsList();
+
+  btnAddManualQ.addEventListener("click", () => {
+    manualError.hidden = true;
+    try {
+      const checkedRadio = document.querySelector('input[name="manual-correct"]:checked');
+      const correctIdx = checkedRadio ? Number(checkedRadio.value) : 0;
+
+      const created = AW.NoteAnalyzer.createManualQuestion({
+        questionType: manualQuestionType,
+        topic: manualTopic.value,
+        system: manualSystem.value,
+        prompt: manualPrompt.value,
+        answer: manualAnswer.value,
+        options: manualOptInputs.map((inp) => inp.value),
+        correctIndex: correctIdx,
+        hint: manualHint.value,
+        explanation: manualExplanation.value,
+        imageUrl: pendingManualImage ? pendingManualImage.dataUrl : null,
+        imageCaption: pendingManualImage ? pendingManualImage.caption : null
+      });
+
+      manualQuestions.push(created);
+      saveManualQuestionsToStorage();
+      renderManualQuestionsList();
+
+      // Clear form for fast entry of the next question
+      manualTopic.value = "";
+      manualPrompt.value = "";
+      manualAnswer.value = "";
+      manualOptInputs.forEach((inp) => { inp.value = ""; });
+      manualExplanation.value = "";
+      manualHint.value = "";
+      pendingManualImage = null;
+      manualImgName.textContent = "None";
+      manualPrompt.focus();
+    } catch (err) {
+      manualError.textContent = err.message;
+      manualError.hidden = false;
+    }
+  });
+
+  btnClearManual.addEventListener("click", () => {
+    manualQuestions = [];
+    saveManualQuestionsToStorage();
+    renderManualQuestionsList();
+  });
+
+  btnPlayManualOnly.addEventListener("click", () => {
+    if (manualQuestions.length === 0) return;
+    const deck = AW.NoteAnalyzer.buildManualDeck(manualQuestions);
+    launchGameWithDeck(deck);
+  });
+
+  // ================= SETUP SCREEN LOGIC =================
+  const KEY_STORAGE_PREFIX = "anatomy_world_key_";
+
+  function syncProviderUi() {
+    const prov = aiProvider.value;
+    const needsKey = prov === "gemini" || prov === "openai";
+    apiKeyWrap.hidden = !needsKey;
+    if (prov === "gemini") {
+      apiKeyInput.placeholder = "Paste your free Gemini API key (AIza...)";
+      apiKeyHelpLink.href = "https://aistudio.google.com/apikey";
+      apiKeyHelpLink.textContent = "Get free Gemini key ↗";
+      apiKeyHelpLink.hidden = false;
+    } else if (prov === "openai") {
+      apiKeyInput.placeholder = "Paste your OpenAI API key (sk-...)";
+      apiKeyHelpLink.href = "https://platform.openai.com/api-keys";
+      apiKeyHelpLink.textContent = "OpenAI API keys ↗";
+      apiKeyHelpLink.hidden = false;
+    }
+    if (needsKey) {
+      try {
+        apiKeyInput.value = localStorage.getItem(KEY_STORAGE_PREFIX + prov) || "";
+      } catch (_) {}
+    }
+  }
+
+  aiProvider.addEventListener("change", syncProviderUi);
+  syncProviderUi();
+
+  function persistKeyPreference() {
+    const prov = aiProvider.value;
+    if (prov !== "gemini" && prov !== "openai") return;
+    try {
+      if (rememberApiKey.checked && apiKeyInput.value.trim()) {
+        localStorage.setItem(KEY_STORAGE_PREFIX + prov, apiKeyInput.value.trim());
+      } else {
+        localStorage.removeItem(KEY_STORAGE_PREFIX + prov);
+      }
+    } catch (_) {}
+  }
+
+  apiKeyInput.addEventListener("change", persistKeyPreference);
+  rememberApiKey.addEventListener("change", persistKeyPreference);
 
   btnLoadSample.addEventListener("click", () => {
     notesTextarea.value = AW.SAMPLE_STUDY_NOTES;
@@ -300,7 +520,7 @@
       const li = document.createElement("li");
       li.className = "deck-preview-row";
       const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
-      const icon = q.imageUrl ? "🖼 " : "";
+      const icon = q.questionType === "flashcard" ? "🃏 " : q.imageUrl ? "🖼 " : "☑️ ";
 
       const textWrap = document.createElement("div");
       textWrap.className = "deck-preview-text";
@@ -335,14 +555,28 @@
     agentStatusPill.className = "pill pill-gold";
 
     try {
-      const deck = await AW.NoteAnalyzer.analyzeStudyNotes({
-        text: notesTextarea.value,
-        images: attachedImages,
-        provider: aiProvider.value,
-        apiKey: apiKeyInput.value,
-        sourceName: uploadedFileName || "Pasted Study Notes",
-        onLog: appendLog
-      });
+      persistKeyPreference();
+      const hasNotesOrImgs = notesTextarea.value.trim().length > 0 || attachedImages.length > 0;
+      let deck;
+
+      if (!hasNotesOrImgs && manualQuestions.length > 0) {
+        appendLog(`Prepared ${manualQuestions.length} manually typed question(s) (Flashcard & Multiple Choice).`);
+        deck = AW.NoteAnalyzer.buildManualDeck(manualQuestions);
+      } else {
+        deck = await AW.NoteAnalyzer.analyzeStudyNotes({
+          text: notesTextarea.value,
+          images: attachedImages,
+          provider: aiProvider.value,
+          apiKey: apiKeyInput.value,
+          sourceName: uploadedFileName || "Pasted Study Notes",
+          onLog: appendLog
+        });
+        // Merge any manually typed questions right at the front of the deck so both can be mixed!
+        if (manualQuestions.length > 0) {
+          deck.questions = [...manualQuestions.map((q) => ({ ...q })), ...deck.questions];
+          appendLog(`Merged ${manualQuestions.length} custom manual question(s) into your study deck.`);
+        }
+      }
 
       preparedDeck = deck;
       renderDeckPreview();
@@ -351,6 +585,8 @@
       agentStatusPill.textContent =
         deck.modeUsed === "gemini"
           ? "Gemini AI Ready"
+          : deck.modeUsed === "chrome-nano"
+          ? "Gemini Nano Ready"
           : deck.modeUsed === "openai"
           ? "OpenAI Ready"
           : "Deck Ready";
@@ -586,8 +822,11 @@
       return;
     }
 
+    const isFlashcard = q.questionType === "flashcard";
     enc.answered = false;
     enc.hintUsed = false;
+    enc.revealed = false;
+    enc.isFlashcard = isFlashcard;
 
     encNarrativeView.hidden = true;
     encQuestionView.hidden = false;
@@ -597,6 +836,8 @@
 
     const sysMeta = AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general;
     qSystemPill.textContent = sysMeta.name;
+    qTypePill.textContent = isFlashcard ? "🃏 Flashcard (1–10)" : "☑️ Multiple Choice";
+    qTypePill.className = isFlashcard ? "pill pill-gold" : "pill pill-muted";
     qSourcePill.hidden = !q.fromUserNotes;
     qImagePill.hidden = !q.imageUrl;
     qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
@@ -624,16 +865,84 @@
       ? `🏮 Use Lantern Hint (${engine.state.hints} left)`
       : "🏮 No Hints Left";
 
-    qOptions.innerHTML = "";
-    q.options.forEach((optText, idx) => {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "q-option-btn";
-      btn.dataset.index = String(idx);
-      btn.innerHTML = `<span class="q-option-key">${idx + 1}</span><span>${escapeHtml(optText)}</span>`;
-      btn.addEventListener("click", () => submitAnswer(idx, q));
-      qOptions.appendChild(btn);
+    if (isFlashcard) {
+      qOptions.hidden = true;
+      qOptions.innerHTML = "";
+      qFlashcardArea.hidden = false;
+      fcScratchpad.value = "";
+      fcScratchpad.disabled = false;
+      btnRevealAnswer.hidden = false;
+      fcAnswerBox.hidden = true;
+      fcAnswerText.textContent = q.answer || q.explanation || "";
+      fcRatingBox.hidden = true;
+      fcRatingScale.innerHTML = "";
+      for (let score = 1; score <= 10; score++) {
+        const tier = score <= 4 ? "tier-low" : score <= 6 ? "tier-mid" : "tier-high";
+        const rBtn = document.createElement("button");
+        rBtn.type = "button";
+        rBtn.className = `fc-rate-btn ${tier}`;
+        rBtn.dataset.rating = String(score);
+        rBtn.textContent = String(score);
+        rBtn.title = `Rate ${score}/10`;
+        rBtn.addEventListener("click", () => submitFlashcardRating(score, q));
+        fcRatingScale.appendChild(rBtn);
+      }
+    } else {
+      qFlashcardArea.hidden = true;
+      qOptions.hidden = false;
+      qOptions.innerHTML = "";
+      q.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "q-option-btn";
+        btn.dataset.index = String(idx);
+        btn.innerHTML = `<span class="q-option-key">${idx + 1}</span><span>${escapeHtml(optText)}</span>`;
+        btn.addEventListener("click", () => submitAnswer(idx, q));
+        qOptions.appendChild(btn);
+      });
+    }
+  }
+
+  btnRevealAnswer.addEventListener("click", () => {
+    if (!activeEncounter || !activeEncounter.isFlashcard || activeEncounter.revealed) return;
+    activeEncounter.revealed = true;
+    btnRevealAnswer.hidden = true;
+    fcScratchpad.disabled = true;
+    fcAnswerBox.hidden = false;
+    fcRatingBox.hidden = false;
+    engine.sound.playInteract();
+  });
+
+  function submitFlashcardRating(rating, q) {
+    if (!activeEncounter || activeEncounter.answered) return;
+    activeEncounter.answered = true;
+    const isMastered = rating >= 7;
+
+    engine.recordAnswer(q.id, isMastered, rating);
+    if (isMastered) activeEncounter.correctCount += 1;
+
+    fcRatingScale.querySelectorAll(".fc-rate-btn").forEach((btn) => {
+      const val = Number(btn.dataset.rating);
+      btn.disabled = true;
+      if (val === rating) btn.classList.add("selected");
     });
+
+    btnUseHint.disabled = true;
+
+    qFeedbackBox.hidden = false;
+    qFeedbackBox.className = `feedback-box ${isMastered ? "correct" : "wrong"}`;
+    qFeedbackTitle.textContent = isMastered
+      ? `✦ Rated ${rating}/10 — Mastered & recorded in your Codex!`
+      : `↺ Rated ${rating}/10 — Added to Archivist Mael's review ledger.`;
+    qFeedbackExplanation.textContent = isMastered
+      ? "Strong recall! This flashcard counts toward completing your current quest or trial."
+      : "No worries—visit Archivist Mael in Crossroads Haven anytime to practice this flashcard again.";
+
+    btnNextQuestion.hidden = false;
+    btnNextQuestion.textContent =
+      activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
+        ? "Next Question →"
+        : "Finish Encounter →";
   }
 
   function submitAnswer(selectedIdx, q) {
@@ -792,17 +1101,19 @@
       if (!q) return "";
       const m = state.mastery[id];
       const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
+      const ratingNote = m && Number.isFinite(m.lastRating) ? ` (${m.lastRating}/10)` : "";
       let statusPill = `<span class="pill pill-muted">Unseen</span>`;
-      if (m && m.mastered) statusPill = `<span class="pill pill-emerald">Mastered</span>`;
-      else if (m && m.needsReview) statusPill = `<span class="pill pill-crimson">Needs Review</span>`;
+      if (m && m.mastered) statusPill = `<span class="pill pill-emerald">Mastered${ratingNote}</span>`;
+      else if (m && m.needsReview) statusPill = `<span class="pill pill-crimson">Needs Review${ratingNote}</span>`;
 
+      const typeBadge = q.questionType === "flashcard" ? "🃏 " : "";
       const thumbHtml = q.imageUrl
         ? `<img class="codex-thumb" src="${escapeHtml(q.imageUrl)}" alt="${escapeHtml(q.imageCaption || q.topic)}" data-zoom-src="${escapeHtml(q.imageUrl)}" data-zoom-caption="${escapeHtml(q.imageCaption || q.topic)}" />`
         : "";
 
       return `<div class="codex-item">
         <div class="codex-item-head">
-          <strong>${q.imageUrl ? "🖼 " : ""}${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
+          <strong>${typeBadge}${q.imageUrl ? "🖼 " : ""}${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
           ${statusPill}
         </div>
         <div class="codex-item-body">
@@ -932,13 +1243,26 @@
         closeEncounterModal();
         return;
       }
+      const inInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
       if (!encQuestionView.hidden && activeEncounter && !activeEncounter.answered) {
-        const num = Number(e.key);
-        if (num >= 1 && num <= 4) {
-          const btn = qOptions.querySelector(`[data-index="${num - 1}"]`);
-          if (btn) btn.click();
+        if (activeEncounter.isFlashcard) {
+          if (!activeEncounter.revealed && !inInput && (e.code === "Enter" || e.code === "Space")) {
+            btnRevealAnswer.click();
+          } else if (activeEncounter.revealed) {
+            const ratingKey = e.key === "0" ? 10 : Number(e.key);
+            if (ratingKey >= 1 && ratingKey <= 10) {
+              const rBtn = fcRatingScale.querySelector(`[data-rating="${ratingKey}"]`);
+              if (rBtn) rBtn.click();
+            }
+          }
+        } else {
+          const num = Number(e.key);
+          if (num >= 1 && num <= 4) {
+            const btn = qOptions.querySelector(`[data-index="${num - 1}"]`);
+            if (btn) btn.click();
+          }
         }
-      } else if (e.code === "Enter" || e.code === "Space") {
+      } else if (!inInput && (e.code === "Enter" || e.code === "Space")) {
         if (!encNarrativeView.hidden) btnEncContinue.click();
         else if (!btnNextQuestion.hidden) btnNextQuestion.click();
       }
