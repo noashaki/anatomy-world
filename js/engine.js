@@ -236,7 +236,7 @@
       if (this.state.reviewQueue.length > 0) {
         return `The Veiled Corpus is restored! Visit Archivist Mael to review ${this.state.reviewQueue.length} concept(s).`;
       }
-      return "The Veiled Corpus is illuminated! Continue exploring or upload new study notes.";
+      return "The Veiled Corpus is illuminated! Continue exploring or create new questions.";
     }
 
     getMasteryStats() {

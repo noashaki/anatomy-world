@@ -216,6 +216,15 @@ button, input, select, textarea {
   margin-top: 4px;
 }
 
+.empty-deck-state {
+  padding: 20px 16px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--border-subtle);
+  background: rgba(7, 13, 20, 0.55);
+  text-align: center;
+  margin-bottom: 14px;
+}
+
 /* In-Game Flashcard Reveal + 1-10 Rating */
 .flashcard-area {
   display: flex;
@@ -660,8 +669,13 @@ button, input, select, textarea {
   font-weight: 700;
 }
 
-.btn-enter:hover {
+.btn-enter:hover:not(:disabled) {
   filter: brightness(1.08);
+}
+
+.btn-enter:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .btn-ghost-sm {

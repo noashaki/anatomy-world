@@ -16,223 +16,145 @@
         <h1>The Veiled Corpus</h1>
         <p class="subtitle">
           A mysterious adventure across mist-shrouded villages and ancient shrines.
-          Upload your human anatomy study notes—the AI Archivist will weave them into the riddles and quests of the world.
+          Create your own Flashcard and Multiple Choice anatomy questions—or explore with the Built-in Anatomy Codex.
         </p>
       </header>
 
       <div class="setup-grid">
-        <!-- Left column: Upload Notes OR Manual Question Builder -->
+        <!-- Left column: Manual Question Builder (Flashcard + Multiple Choice) -->
         <div class="panel">
           <div class="panel-head">
-            <h2>1. Study Content</h2>
-            <div class="mode-tabs" role="tablist" aria-label="Study input mode">
-              <button id="tab-btn-notes" type="button" class="mode-tab active" data-mode="notes" role="tab">📜 Upload Notes</button>
-              <button id="tab-btn-manual" type="button" class="mode-tab" data-mode="manual" role="tab">✏️ Type Questions (<span id="manual-count-badge">0</span>)</button>
+            <h2>1. Create Your Questions</h2>
+            <span class="pill pill-cyan">Flashcard &amp; MCQ</span>
+          </div>
+
+          <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
+            Type your own <strong>Flashcard (Reveal &amp; Rate 1–10)</strong> or <strong>Multiple Choice</strong> questions—mix both freely in the same game.
+          </p>
+
+          <div class="manual-type-row">
+            <button id="btn-type-flashcard" type="button" class="type-chip active" data-qtype="flashcard">
+              🃏 Flashcard (Reveal &amp; Rate 1–10)
+            </button>
+            <button id="btn-type-mcq" type="button" class="type-chip" data-qtype="mcq">
+              ☑️ Multiple Choice
+            </button>
+          </div>
+
+          <div class="manual-row-2">
+            <div class="field-group" style="margin-bottom:8px">
+              <label for="manual-topic" class="field-label">Topic / Title <span class="muted">(optional)</span></label>
+              <input id="manual-topic" type="text" class="text-input" placeholder="e.g., Brachial Plexus" />
+            </div>
+            <div class="field-group" style="margin-bottom:8px">
+              <label for="manual-system" class="field-label">Body System / Region</label>
+              <select id="manual-system" class="select-input">
+                <option value="general">General Anatomy (Crossroads Haven)</option>
+                <option value="skeletal">Skeletal System (Osseon Ridge)</option>
+                <option value="muscular">Muscular System (Osseon Ridge)</option>
+                <option value="circulatory">Circulatory System (Cardia Harbor)</option>
+                <option value="respiratory">Respiratory System (Cardia Harbor)</option>
+                <option value="nervous">Nervous System &amp; Mind (Synapse Hollow)</option>
+              </select>
             </div>
           </div>
 
-          <!-- Pane 1: Upload / Paste Notes -->
-          <div id="pane-notes">
-            <div class="sub-head-row">
-              <span class="muted" style="font-size:0.82rem">Upload files or paste study notes for the AI Archivist</span>
-              <button id="btn-load-sample" type="button" class="btn-ghost-sm">Load Sample Notes</button>
-            </div>
-
-            <div id="drop-zone" class="drop-zone" tabindex="0" role="button" aria-label="Upload study notes or diagram images">
-              <input
-                id="file-input"
-                type="file"
-                accept=".txt,.md,.markdown,.csv,.pdf,.html,.htm,.docx,image/*"
-                multiple
-                hidden
-              />
-              <div class="drop-icon">📜</div>
-              <p class="drop-title">Drop notes or diagrams here, <span class="accent-link">browse files</span>, or paste images (<kbd>⌘V</kbd>/<kbd>Ctrl+V</kbd>)</p>
-              <p class="drop-sub">Supports <code>.docx</code>, <code>.md</code>, <code>.html</code>, <code>.txt</code>, <code>.pdf</code>, plus <code>.png</code> / <code>.jpg</code> / <code>.webp</code> diagrams</p>
-              <p id="file-status" class="file-status" hidden></p>
-            </div>
-
-            <div id="attached-images-section" class="attached-images-section" hidden>
-              <div class="attached-head">
-                <span class="field-label" style="margin:0">Attached Study Diagrams (<span id="attached-images-count">0</span>)</span>
-                <button id="btn-add-more-images" type="button" class="btn-ghost-sm">+ Add Image</button>
-                <input id="image-only-input" type="file" accept="image/*" multiple hidden />
-              </div>
-              <div id="attached-images-grid" class="attached-images-grid"></div>
-            </div>
-
-            <label for="notes-textarea" class="field-label">Or paste / edit your anatomy notes directly:</label>
+          <div class="field-group" style="margin-bottom:8px">
+            <label for="manual-prompt" class="field-label">Question Prompt</label>
             <textarea
-              id="notes-textarea"
+              id="manual-prompt"
               class="notes-textarea"
-              rows="7"
-              placeholder="Example:&#10;## Circulatory System&#10;- Left ventricle: Thickest heart chamber that pumps oxygenated blood into the aorta.&#10;- Sinoatrial (SA) node: Natural pacemaker in the right atrium initiating each heartbeat.&#10;- Alveoli: Thin-walled lung sacs where oxygen and carbon dioxide exchange occurs."
+              style="min-height:74px"
+              rows="3"
+              placeholder="Type the question the character will ask you..."
             ></textarea>
           </div>
 
-          <!-- Pane 2: Manual Question Builder (Flashcard + Multiple Choice) -->
-          <div id="pane-manual" hidden>
-            <p class="muted" style="font-size:0.82rem; margin:0 0 10px">
-              Create your own <strong>Multiple Choice</strong> or <strong>Flashcard (Reveal &amp; Rate 1–10)</strong> questions—mix both freely in the same game!
-            </p>
+          <!-- Flashcard Answer Field -->
+          <div id="manual-flashcard-fields" class="field-group" style="margin-bottom:8px">
+            <label for="manual-answer" class="field-label">Answer to Reveal</label>
+            <textarea
+              id="manual-answer"
+              class="notes-textarea"
+              style="min-height:82px"
+              rows="3"
+              placeholder="Type the full answer that will appear when you click Reveal Answer..."
+            ></textarea>
+          </div>
 
-            <div class="manual-type-row">
-              <button id="btn-type-flashcard" type="button" class="type-chip active" data-qtype="flashcard">
-                🃏 Flashcard (Reveal &amp; Rate 1–10)
-              </button>
-              <button id="btn-type-mcq" type="button" class="type-chip" data-qtype="mcq">
-                ☑️ Multiple Choice
-              </button>
-            </div>
-
-            <div class="manual-row-2">
-              <div class="field-group" style="margin-bottom:8px">
-                <label for="manual-topic" class="field-label">Topic / Title <span class="muted">(optional)</span></label>
-                <input id="manual-topic" type="text" class="text-input" placeholder="e.g., Brachial Plexus" />
+          <!-- Multiple Choice Fields -->
+          <div id="manual-mcq-fields" hidden>
+            <label class="field-label">Answer Choices <span class="muted">(select the radio button for the correct answer)</span></label>
+            <div class="mcq-builder-grid">
+              <div class="mcq-input-row">
+                <input type="radio" name="manual-correct" value="0" checked aria-label="Mark option 1 correct" />
+                <input id="manual-opt-0" type="text" class="text-input" placeholder="Option 1" />
               </div>
-              <div class="field-group" style="margin-bottom:8px">
-                <label for="manual-system" class="field-label">Body System / Region</label>
-                <select id="manual-system" class="select-input">
-                  <option value="general">General Anatomy (Crossroads Haven)</option>
-                  <option value="skeletal">Skeletal System (Osseon Ridge)</option>
-                  <option value="muscular">Muscular System (Osseon Ridge)</option>
-                  <option value="circulatory">Circulatory System (Cardia Harbor)</option>
-                  <option value="respiratory">Respiratory System (Cardia Harbor)</option>
-                  <option value="nervous">Nervous System &amp; Mind (Synapse Hollow)</option>
-                </select>
+              <div class="mcq-input-row">
+                <input type="radio" name="manual-correct" value="1" aria-label="Mark option 2 correct" />
+                <input id="manual-opt-1" type="text" class="text-input" placeholder="Option 2" />
               </div>
-            </div>
-
-            <div class="field-group" style="margin-bottom:8px">
-              <label for="manual-prompt" class="field-label">Question Prompt</label>
-              <textarea
-                id="manual-prompt"
-                class="notes-textarea"
-                style="min-height:66px"
-                rows="2"
-                placeholder="Type the question the character will ask you..."
-              ></textarea>
-            </div>
-
-            <!-- Flashcard Answer Field -->
-            <div id="manual-flashcard-fields" class="field-group" style="margin-bottom:8px">
-              <label for="manual-answer" class="field-label">Answer to Reveal</label>
-              <textarea
-                id="manual-answer"
-                class="notes-textarea"
-                style="min-height:74px"
-                rows="3"
-                placeholder="Type the full answer that will appear when you click Reveal Answer..."
-              ></textarea>
-            </div>
-
-            <!-- Multiple Choice Fields -->
-            <div id="manual-mcq-fields" hidden>
-              <label class="field-label">Answer Choices <span class="muted">(select the radio button for the correct answer)</span></label>
-              <div class="mcq-builder-grid">
-                <div class="mcq-input-row">
-                  <input type="radio" name="manual-correct" value="0" checked aria-label="Mark option 1 correct" />
-                  <input id="manual-opt-0" type="text" class="text-input" placeholder="Option 1" />
-                </div>
-                <div class="mcq-input-row">
-                  <input type="radio" name="manual-correct" value="1" aria-label="Mark option 2 correct" />
-                  <input id="manual-opt-1" type="text" class="text-input" placeholder="Option 2" />
-                </div>
-                <div class="mcq-input-row">
-                  <input type="radio" name="manual-correct" value="2" aria-label="Mark option 3 correct" />
-                  <input id="manual-opt-2" type="text" class="text-input" placeholder="Option 3" />
-                </div>
-                <div class="mcq-input-row">
-                  <input type="radio" name="manual-correct" value="3" aria-label="Mark option 4 correct" />
-                  <input id="manual-opt-3" type="text" class="text-input" placeholder="Option 4" />
-                </div>
+              <div class="mcq-input-row">
+                <input type="radio" name="manual-correct" value="2" aria-label="Mark option 3 correct" />
+                <input id="manual-opt-2" type="text" class="text-input" placeholder="Option 3" />
               </div>
-              <div class="field-group" style="margin:8px 0">
-                <label for="manual-explanation" class="field-label">Explanation <span class="muted">(optional, shown after answering)</span></label>
-                <input id="manual-explanation" type="text" class="text-input" placeholder="Brief explanation of why this answer is right..." />
+              <div class="mcq-input-row">
+                <input type="radio" name="manual-correct" value="3" aria-label="Mark option 4 correct" />
+                <input id="manual-opt-3" type="text" class="text-input" placeholder="Option 4" />
               </div>
             </div>
-
-            <div class="manual-row-2" style="align-items:end">
-              <div class="field-group" style="margin-bottom:8px">
-                <label for="manual-hint" class="field-label">Lantern Hint <span class="muted">(optional)</span></label>
-                <input id="manual-hint" type="text" class="text-input" placeholder="Subtle clue if you get stuck..." />
-              </div>
-              <div class="field-group" style="margin-bottom:8px">
-                <label class="field-label">Diagram <span class="muted">(optional)</span></label>
-                <div class="manual-img-picker">
-                  <button id="btn-manual-img" type="button" class="btn-ghost-sm">🖼 Attach Image</button>
-                  <input id="manual-img-input" type="file" accept="image/*" hidden />
-                  <span id="manual-img-name" class="muted" style="font-size:0.76rem">None</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="manual-actions-row">
-              <button id="btn-add-manual-q" type="button" class="btn-primary" style="flex:1">+ Add Question to Deck</button>
-              <button id="btn-play-manual-only" type="button" class="btn-enter" style="width:auto; margin-top:0; padding:11px 14px" hidden>
-                Play My Questions →
-              </button>
-            </div>
-            <p id="manual-error" class="error-banner" hidden></p>
-
-            <div id="manual-list-wrap" class="manual-list-wrap" hidden>
-              <div class="deck-preview-head" style="margin-top:10px">
-                <strong>Your Manual Questions</strong>
-                <button id="btn-clear-manual" type="button" class="btn-ghost-sm">Clear All</button>
-              </div>
-              <ul id="manual-q-list" class="deck-preview-list" style="max-height:150px"></ul>
+            <div class="field-group" style="margin:8px 0">
+              <label for="manual-explanation" class="field-label">Explanation <span class="muted">(optional, shown after answering)</span></label>
+              <input id="manual-explanation" type="text" class="text-input" placeholder="Brief explanation of why this answer is right..." />
             </div>
           </div>
+
+          <div class="manual-row-2" style="align-items:end">
+            <div class="field-group" style="margin-bottom:8px">
+              <label for="manual-hint" class="field-label">Lantern Hint <span class="muted">(optional)</span></label>
+              <input id="manual-hint" type="text" class="text-input" placeholder="Subtle clue if you get stuck..." />
+            </div>
+            <div class="field-group" style="margin-bottom:8px">
+              <label class="field-label">Diagram <span class="muted">(optional or ⌘V/Ctrl+V)</span></label>
+              <div class="manual-img-picker">
+                <button id="btn-manual-img" type="button" class="btn-ghost-sm">🖼 Attach Image</button>
+                <input id="manual-img-input" type="file" accept="image/*" hidden />
+                <span id="manual-img-name" class="muted" style="font-size:0.76rem">None</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="manual-actions-row">
+            <button id="btn-add-manual-q" type="button" class="btn-primary" style="flex:1">+ Add Question to Deck</button>
+          </div>
+          <p id="manual-error" class="error-banner" hidden></p>
         </div>
 
-        <!-- Right column: AI Agent Settings & Preview -->
+        <!-- Right column: Your Question Deck & Start Game -->
         <div class="panel">
           <div class="panel-head">
-            <h2>2. AI Archivist Agent</h2>
-            <span id="agent-status-pill" class="pill pill-cyan">Ready</span>
+            <h2>2. Your Study Deck</h2>
+            <span id="manual-count-pill" class="pill pill-gold"><span id="manual-count-badge">0</span> Questions</span>
           </div>
 
-          <div class="field-group">
-            <label for="ai-provider" class="field-label">Analysis Engine</label>
-            <select id="ai-provider" class="select-input">
-              <option value="gemini">Gemini 2.5 Flash AI Agent (Free API Key • Best Quality)</option>
-              <option value="chrome-nano">Chrome Built-in Gemini Nano (On-Device • No Key)</option>
-              <option value="local">Smart Local Analyzer (Instant • No API Key)</option>
-              <option value="openai">OpenAI GPT-4o-mini Agent (API Key)</option>
-            </select>
+          <div id="manual-empty-state" class="empty-deck-state">
+            <p style="margin:0 0 6px; font-weight:600; color:#dce7ef">No custom questions added yet</p>
+            <p class="muted" style="margin:0; font-size:0.84rem">
+              Add Flashcard or Multiple Choice questions on the left to build your own mixed deck, or jump right in with the Built-in Anatomy Codex below.
+            </p>
           </div>
 
-          <div id="api-key-wrap" class="field-group">
-            <div class="api-key-label-row">
-              <label for="api-key-input" class="field-label" style="margin:0">
-                API Key <span class="muted">(stays only in your browser)</span>
-              </label>
-              <a
-                id="api-key-help-link"
-                href="https://aistudio.google.com/apikey"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="accent-link"
-                style="font-size:0.8rem"
-              >Get free Gemini key ↗</a>
+          <div id="manual-list-wrap" class="manual-list-wrap" hidden>
+            <div class="deck-preview-head">
+              <strong>Questions in Your Deck</strong>
+              <button id="btn-clear-manual" type="button" class="btn-ghost-sm">Clear All</button>
             </div>
-            <input
-              id="api-key-input"
-              type="password"
-              class="text-input"
-              placeholder="Paste your free Gemini API key (AIza...)"
-              autocomplete="off"
-            />
-            <label class="remember-key-row">
-              <input id="remember-api-key" type="checkbox" checked />
-              <span>Remember key on this device (stored locally, never uploaded)</span>
-            </label>
+            <ul id="manual-q-list" class="deck-preview-list" style="max-height:270px; margin-bottom:14px"></ul>
           </div>
 
           <div class="action-stack">
-            <button id="btn-analyze" type="button" class="btn-primary">
-              ✦ Analyze Notes &amp; Forge Quests
+            <button id="btn-play-manual-only" type="button" class="btn-enter" style="margin-top:0" disabled>
+              ✦ Enter World with My Questions →
             </button>
             <button id="btn-play-builtin" type="button" class="btn-secondary">
               Play with Built-in Anatomy Codex (24 Questions)
@@ -241,22 +163,6 @@
               ↻ Continue Saved Journey
             </button>
           </div>
-
-          <div id="analysis-box" class="analysis-box" hidden>
-            <div class="analysis-log" id="analysis-log"></div>
-            <div id="deck-preview" class="deck-preview" hidden>
-              <div class="deck-preview-head">
-                <strong id="deck-preview-title">Generated Study Deck</strong>
-                <span id="deck-preview-count" class="pill pill-gold">0 Questions</span>
-              </div>
-              <ul id="deck-preview-list" class="deck-preview-list"></ul>
-              <button id="btn-enter-world" type="button" class="btn-enter">
-                Enter the Veiled Corpus →
-              </button>
-            </div>
-          </div>
-
-          <p id="setup-error" class="error-banner" hidden></p>
         </div>
       </div>
 
@@ -305,7 +211,7 @@
         <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 Codex</button>
         <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 Map</button>
         <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>
-        <button id="btn-new-notes" type="button" class="hud-btn" title="Upload New Study Notes">📜 Notes</button>
+        <button id="btn-new-notes" type="button" class="hud-btn" title="Edit or Add Questions">✏️ Questions</button>
       </div>
     </header>
 
@@ -368,7 +274,7 @@
         <div class="q-meta-row">
           <span id="q-system-pill" class="pill pill-cyan">Nervous System</span>
           <span id="q-type-pill" class="pill pill-muted">☑️ Multiple Choice</span>
-          <span id="q-source-pill" class="pill pill-gold" hidden>From Your Notes</span>
+          <span id="q-source-pill" class="pill pill-gold" hidden>Custom Question</span>
           <span id="q-image-pill" class="pill pill-emerald" hidden>🖼 Study Diagram</span>
           <span id="q-diff-pill" class="pill pill-muted">Novice</span>
         </div>
@@ -461,7 +367,7 @@
       <div id="victory-stats" class="victory-stats"></div>
       <div class="victory-actions">
         <button id="btn-victory-continue" type="button" class="btn-primary">Continue Exploring</button>
-        <button id="btn-victory-new-notes" type="button" class="btn-secondary">Upload New Study Notes</button>
+        <button id="btn-victory-new-notes" type="button" class="btn-secondary">Create / Edit Questions</button>
       </div>
     </div>
   </div>

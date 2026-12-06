@@ -4,11 +4,8 @@
   // DOM Elements — Setup Screen
   const setupScreen = document.getElementById("setup-screen");
   const gameScreen = document.getElementById("game-screen");
-  const tabBtnNotes = document.getElementById("tab-btn-notes");
-  const tabBtnManual = document.getElementById("tab-btn-manual");
-  const paneNotes = document.getElementById("pane-notes");
-  const paneManual = document.getElementById("pane-manual");
   const manualCountBadge = document.getElementById("manual-count-badge");
+  const manualEmptyState = document.getElementById("manual-empty-state");
   const btnTypeFlashcard = document.getElementById("btn-type-flashcard");
   const btnTypeMcq = document.getElementById("btn-type-mcq");
   const manualTopic = document.getElementById("manual-topic");
@@ -29,34 +26,8 @@
   const manualListWrap = document.getElementById("manual-list-wrap");
   const manualQList = document.getElementById("manual-q-list");
   const btnClearManual = document.getElementById("btn-clear-manual");
-
-  const dropZone = document.getElementById("drop-zone");
-  const fileInput = document.getElementById("file-input");
-  const fileStatus = document.getElementById("file-status");
-  const attachedImagesSection = document.getElementById("attached-images-section");
-  const attachedImagesCount = document.getElementById("attached-images-count");
-  const attachedImagesGrid = document.getElementById("attached-images-grid");
-  const btnAddMoreImages = document.getElementById("btn-add-more-images");
-  const imageOnlyInput = document.getElementById("image-only-input");
-  const notesTextarea = document.getElementById("notes-textarea");
-  const btnLoadSample = document.getElementById("btn-load-sample");
-  const aiProvider = document.getElementById("ai-provider");
-  const apiKeyWrap = document.getElementById("api-key-wrap");
-  const apiKeyInput = document.getElementById("api-key-input");
-  const apiKeyHelpLink = document.getElementById("api-key-help-link");
-  const rememberApiKey = document.getElementById("remember-api-key");
-  const agentStatusPill = document.getElementById("agent-status-pill");
-  const btnAnalyze = document.getElementById("btn-analyze");
   const btnPlayBuiltin = document.getElementById("btn-play-builtin");
   const btnContinueSave = document.getElementById("btn-continue-save");
-  const analysisBox = document.getElementById("analysis-box");
-  const analysisLog = document.getElementById("analysis-log");
-  const deckPreview = document.getElementById("deck-preview");
-  const deckPreviewTitle = document.getElementById("deck-preview-title");
-  const deckPreviewCount = document.getElementById("deck-preview-count");
-  const deckPreviewList = document.getElementById("deck-preview-list");
-  const btnEnterWorld = document.getElementById("btn-enter-world");
-  const setupError = document.getElementById("setup-error");
 
   // DOM Elements — HUD
   const canvas = document.getElementById("game-canvas");
@@ -133,12 +104,9 @@
 
   // State
   const CUSTOM_Q_STORAGE_KEY = "anatomy_world_custom_questions_v1";
-  let uploadedFileName = null;
-  let attachedImages = [];
   let manualQuestions = loadManualQuestionsFromStorage();
   let manualQuestionType = "flashcard";
   let pendingManualImage = null;
-  let preparedDeck = null;
   let activeEncounter = null;
 
   function loadManualQuestionsFromStorage() {
@@ -169,16 +137,6 @@
   }
 
   // ================= MANUAL QUESTION BUILDER =================
-  function switchSetupMode(mode) {
-    tabBtnNotes.classList.toggle("active", mode === "notes");
-    tabBtnManual.classList.toggle("active", mode === "manual");
-    paneNotes.hidden = mode !== "notes";
-    paneManual.hidden = mode !== "manual";
-  }
-
-  tabBtnNotes.addEventListener("click", () => switchSetupMode("notes"));
-  tabBtnManual.addEventListener("click", () => switchSetupMode("manual"));
-
   function setManualType(qtype) {
     manualQuestionType = qtype;
     btnTypeFlashcard.classList.toggle("active", qtype === "flashcard");
@@ -206,10 +164,36 @@
     }
   });
 
+  // Allow pasting a diagram image (Cmd+V / Ctrl+V) to attach it to the current question
+  window.addEventListener("paste", async (e) => {
+    if (setupScreen.hidden || !e.clipboardData) return;
+    const items = Array.from(e.clipboardData.items || []);
+    const imgItem = items.find((item) => item.type && item.type.startsWith("image/"));
+    if (!imgItem) return;
+    const file = imgItem.getAsFile();
+    if (!file) return;
+    e.preventDefault();
+    try {
+      const imgObj = await AW.NoteAnalyzer.createStudyImageFromFile(file);
+      pendingManualImage = imgObj;
+      manualImgName.textContent = imgObj.name;
+      manualError.hidden = true;
+    } catch (err) {
+      manualError.textContent = err.message;
+      manualError.hidden = false;
+    }
+  });
+
   function renderManualQuestionsList() {
-    manualCountBadge.textContent = String(manualQuestions.length);
-    manualListWrap.hidden = manualQuestions.length === 0;
-    btnPlayManualOnly.hidden = manualQuestions.length === 0;
+    const count = manualQuestions.length;
+    manualCountBadge.textContent = String(count);
+    manualEmptyState.hidden = count > 0;
+    manualListWrap.hidden = count === 0;
+    btnPlayManualOnly.disabled = count === 0;
+    btnPlayManualOnly.textContent =
+      count > 0
+        ? `✦ Enter World with My Questions (${count}) →`
+        : "✦ Enter World with My Questions →";
     manualQList.innerHTML = "";
 
     manualQuestions.forEach((q, idx) => {
@@ -291,318 +275,6 @@
     if (manualQuestions.length === 0) return;
     const deck = AW.NoteAnalyzer.buildManualDeck(manualQuestions);
     launchGameWithDeck(deck);
-  });
-
-  // ================= SETUP SCREEN LOGIC =================
-  const KEY_STORAGE_PREFIX = "anatomy_world_key_";
-
-  function syncProviderUi() {
-    const prov = aiProvider.value;
-    const needsKey = prov === "gemini" || prov === "openai";
-    apiKeyWrap.hidden = !needsKey;
-    if (prov === "gemini") {
-      apiKeyInput.placeholder = "Paste your free Gemini API key (AIza...)";
-      apiKeyHelpLink.href = "https://aistudio.google.com/apikey";
-      apiKeyHelpLink.textContent = "Get free Gemini key ↗";
-      apiKeyHelpLink.hidden = false;
-    } else if (prov === "openai") {
-      apiKeyInput.placeholder = "Paste your OpenAI API key (sk-...)";
-      apiKeyHelpLink.href = "https://platform.openai.com/api-keys";
-      apiKeyHelpLink.textContent = "OpenAI API keys ↗";
-      apiKeyHelpLink.hidden = false;
-    }
-    if (needsKey) {
-      try {
-        apiKeyInput.value = localStorage.getItem(KEY_STORAGE_PREFIX + prov) || "";
-      } catch (_) {}
-    }
-  }
-
-  aiProvider.addEventListener("change", syncProviderUi);
-  syncProviderUi();
-
-  function persistKeyPreference() {
-    const prov = aiProvider.value;
-    if (prov !== "gemini" && prov !== "openai") return;
-    try {
-      if (rememberApiKey.checked && apiKeyInput.value.trim()) {
-        localStorage.setItem(KEY_STORAGE_PREFIX + prov, apiKeyInput.value.trim());
-      } else {
-        localStorage.removeItem(KEY_STORAGE_PREFIX + prov);
-      }
-    } catch (_) {}
-  }
-
-  apiKeyInput.addEventListener("change", persistKeyPreference);
-  rememberApiKey.addEventListener("change", persistKeyPreference);
-
-  btnLoadSample.addEventListener("click", () => {
-    notesTextarea.value = AW.SAMPLE_STUDY_NOTES;
-    uploadedFileName = "Sample Human Anatomy Notes.md";
-    fileStatus.textContent = "Loaded sample study notes (18 anatomy concepts)";
-    fileStatus.hidden = false;
-    setupError.hidden = true;
-  });
-
-  dropZone.addEventListener("click", () => fileInput.click());
-  dropZone.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      fileInput.click();
-    }
-  });
-
-  dropZone.addEventListener("dragover", (e) => {
-    e.preventDefault();
-    dropZone.classList.add("dragover");
-  });
-
-  dropZone.addEventListener("dragleave", () => {
-    dropZone.classList.remove("dragover");
-  });
-
-  dropZone.addEventListener("drop", (e) => {
-    e.preventDefault();
-    dropZone.classList.remove("dragover");
-    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFilesSelection(Array.from(e.dataTransfer.files));
-    }
-  });
-
-  fileInput.addEventListener("change", () => {
-    if (fileInput.files && fileInput.files.length > 0) {
-      handleFilesSelection(Array.from(fileInput.files));
-      fileInput.value = "";
-    }
-  });
-
-  btnAddMoreImages.addEventListener("click", () => imageOnlyInput.click());
-  imageOnlyInput.addEventListener("change", () => {
-    if (imageOnlyInput.files && imageOnlyInput.files.length > 0) {
-      handleFilesSelection(Array.from(imageOnlyInput.files));
-      imageOnlyInput.value = "";
-    }
-  });
-
-  // Allow pasting images/screenshots (Cmd+V / Ctrl+V) directly on the setup screen
-  window.addEventListener("paste", async (e) => {
-    if (setupScreen.hidden || !e.clipboardData) return;
-    const items = Array.from(e.clipboardData.items || []);
-    const imgFiles = [];
-    for (const item of items) {
-      if (item.type && item.type.startsWith("image/")) {
-        const f = item.getAsFile();
-        if (f) imgFiles.push(f);
-      }
-    }
-    if (imgFiles.length > 0) {
-      e.preventDefault();
-      await handleFilesSelection(imgFiles);
-    }
-  });
-
-  function renderAttachedImagesGallery() {
-    attachedImagesCount.textContent = String(attachedImages.length);
-    attachedImagesSection.hidden = attachedImages.length === 0;
-    attachedImagesGrid.innerHTML = "";
-
-    attachedImages.forEach((img, idx) => {
-      const card = document.createElement("div");
-      card.className = "attached-img-card";
-
-      const thumb = document.createElement("img");
-      thumb.className = "attached-img-thumb";
-      thumb.src = img.dataUrl;
-      thumb.alt = img.caption || "Study diagram";
-      thumb.title = "Click to zoom";
-      thumb.addEventListener("click", () => openImageLightbox(img.dataUrl, img.caption));
-
-      const captionInput = document.createElement("input");
-      captionInput.type = "text";
-      captionInput.className = "attached-img-caption";
-      captionInput.value = img.caption || "";
-      captionInput.placeholder = "Diagram label...";
-      captionInput.title = "Edit diagram topic / label";
-      captionInput.addEventListener("input", () => {
-        img.caption = captionInput.value.trim() || img.name;
-        img.system = AW.NoteAnalyzer.classifySystem(`${img.caption} ${img.context || ""}`);
-      });
-
-      const removeBtn = document.createElement("button");
-      removeBtn.type = "button";
-      removeBtn.className = "attached-img-remove";
-      removeBtn.textContent = "✕";
-      removeBtn.title = "Remove diagram";
-      removeBtn.addEventListener("click", () => {
-        attachedImages.splice(idx, 1);
-        renderAttachedImagesGallery();
-      });
-
-      card.appendChild(thumb);
-      card.appendChild(captionInput);
-      card.appendChild(removeBtn);
-      attachedImagesGrid.appendChild(card);
-    });
-  }
-
-  async function handleFilesSelection(files) {
-    setupError.hidden = true;
-    const addedTexts = [];
-    let addedImgCount = 0;
-    const names = [];
-
-    fileStatus.textContent = `Reading ${files[0].name}...`;
-    fileStatus.hidden = false;
-
-    for (const file of files) {
-      try {
-        const res = await AW.NoteAnalyzer.extractContentFromFile(file, (progressMsg) => {
-          fileStatus.textContent = `${file.name}: ${progressMsg}`;
-          fileStatus.hidden = false;
-        });
-        names.push(file.name);
-        if (res.text && res.text.trim()) {
-          addedTexts.push(res.text.trim());
-        }
-        if (res.images && res.images.length > 0) {
-          for (const img of res.images) {
-            if (!attachedImages.some((existing) => existing.dataUrl.slice(0, 120) === img.dataUrl.slice(0, 120))) {
-              attachedImages.push(img);
-              addedImgCount++;
-            }
-          }
-        }
-      } catch (err) {
-        showSetupError(`${file.name}: ${err.message}`);
-      }
-    }
-
-    if (addedTexts.length > 0) {
-      const existing = notesTextarea.value.trim();
-      notesTextarea.value = existing ? `${existing}\n\n${addedTexts.join("\n\n")}` : addedTexts.join("\n\n");
-    }
-
-    if (names.length > 0) {
-      uploadedFileName = names.length === 1 ? names[0] : `${names[0]} (+${names.length - 1} more)`;
-      const parts = [];
-      if (notesTextarea.value.trim()) parts.push(`${notesTextarea.value.length.toLocaleString()} chars`);
-      if (attachedImages.length > 0) parts.push(`${attachedImages.length} diagram(s)`);
-      fileStatus.textContent = `Loaded ${uploadedFileName}${parts.length ? " • " + parts.join(", ") : ""}`;
-      fileStatus.hidden = false;
-    }
-
-    if (addedImgCount > 0 || attachedImages.length > 0) {
-      renderAttachedImagesGallery();
-    }
-  }
-
-  function showSetupError(msg) {
-    setupError.textContent = msg;
-    setupError.hidden = false;
-  }
-
-  function appendLog(msg) {
-    const line = document.createElement("div");
-    line.textContent = `› ${msg}`;
-    analysisLog.appendChild(line);
-    analysisLog.scrollTop = analysisLog.scrollHeight;
-  }
-
-  function renderDeckPreview() {
-    if (!preparedDeck) return;
-    deckPreviewTitle.textContent = preparedDeck.deckName;
-    const withImgs = preparedDeck.questions.filter((q) => Boolean(q.imageUrl)).length;
-    const imgBadge = withImgs ? ` • ${withImgs} with Diagrams` : "";
-    deckPreviewCount.textContent = `${preparedDeck.questions.length} Questions${imgBadge}`;
-    deckPreviewList.innerHTML = "";
-
-    preparedDeck.questions.forEach((q, idx) => {
-      const li = document.createElement("li");
-      li.className = "deck-preview-row";
-      const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
-      const icon = q.questionType === "flashcard" ? "🃏 " : q.imageUrl ? "🖼 " : "☑️ ";
-
-      const textWrap = document.createElement("div");
-      textWrap.className = "deck-preview-text";
-      textWrap.innerHTML = `<div class="deck-preview-topic">${icon}<strong>${escapeHtml(q.topic)}</strong> <span class="muted">• ${escapeHtml(sysName)}</span></div><div class="deck-preview-prompt">${escapeHtml(q.prompt)}</div>`;
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "deck-remove-btn";
-      delBtn.title = "Remove this question";
-      delBtn.setAttribute("aria-label", `Remove question about ${q.topic}`);
-      delBtn.textContent = "✕";
-      delBtn.addEventListener("click", () => {
-        preparedDeck.questions.splice(idx, 1);
-        renderDeckPreview();
-      });
-
-      li.appendChild(textWrap);
-      li.appendChild(delBtn);
-      deckPreviewList.appendChild(li);
-    });
-
-    btnEnterWorld.disabled = preparedDeck.questions.length === 0;
-  }
-
-  btnAnalyze.addEventListener("click", async () => {
-    setupError.hidden = true;
-    analysisBox.hidden = false;
-    deckPreview.hidden = true;
-    analysisLog.innerHTML = "";
-    btnAnalyze.disabled = true;
-    agentStatusPill.textContent = "Analyzing...";
-    agentStatusPill.className = "pill pill-gold";
-
-    try {
-      persistKeyPreference();
-      const hasNotesOrImgs = notesTextarea.value.trim().length > 0 || attachedImages.length > 0;
-      let deck;
-
-      if (!hasNotesOrImgs && manualQuestions.length > 0) {
-        appendLog(`Prepared ${manualQuestions.length} manually typed question(s) (Flashcard & Multiple Choice).`);
-        deck = AW.NoteAnalyzer.buildManualDeck(manualQuestions);
-      } else {
-        deck = await AW.NoteAnalyzer.analyzeStudyNotes({
-          text: notesTextarea.value,
-          images: attachedImages,
-          provider: aiProvider.value,
-          apiKey: apiKeyInput.value,
-          sourceName: uploadedFileName || "Pasted Study Notes",
-          onLog: appendLog
-        });
-        // Merge any manually typed questions right at the front of the deck so both can be mixed!
-        if (manualQuestions.length > 0) {
-          deck.questions = [...manualQuestions.map((q) => ({ ...q })), ...deck.questions];
-          appendLog(`Merged ${manualQuestions.length} custom manual question(s) into your study deck.`);
-        }
-      }
-
-      preparedDeck = deck;
-      renderDeckPreview();
-
-      deckPreview.hidden = false;
-      agentStatusPill.textContent =
-        deck.modeUsed === "gemini"
-          ? "Gemini AI Ready"
-          : deck.modeUsed === "chrome-nano"
-          ? "Gemini Nano Ready"
-          : deck.modeUsed === "openai"
-          ? "OpenAI Ready"
-          : "Deck Ready";
-      agentStatusPill.className = "pill pill-emerald";
-    } catch (err) {
-      showSetupError(err.message);
-      agentStatusPill.textContent = "Needs Attention";
-      agentStatusPill.className = "pill pill-crimson";
-    } finally {
-      btnAnalyze.disabled = false;
-    }
-  });
-
-  btnEnterWorld.addEventListener("click", () => {
-    if (!preparedDeck) return;
-    launchGameWithDeck(preparedDeck);
   });
 
   btnPlayBuiltin.addEventListener("click", () => {
