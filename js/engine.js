@@ -266,15 +266,21 @@
       return { mastered, total: ids.length, needsReview, attempts, correct };
     }
 
-    recordAnswer(questionId, isCorrect) {
+    recordAnswer(questionId, isCorrect, selfRating) {
       if (!this.state) return;
       const cur = this.state.mastery[questionId] || {
         attempts: 0,
         correct: 0,
         mastered: false,
-        needsReview: false
+        needsReview: false,
+        lastRating: null,
+        bestRating: null
       };
       cur.attempts += 1;
+      if (Number.isFinite(selfRating)) {
+        cur.lastRating = selfRating;
+        cur.bestRating = cur.bestRating === null ? selfRating : Math.max(cur.bestRating, selfRating);
+      }
       if (isCorrect) {
         cur.correct += 1;
         cur.mastered = true;
@@ -286,7 +292,10 @@
         if (!this.state.reviewQueue.includes(questionId)) {
           this.state.reviewQueue.push(questionId);
         }
-        this.state.hearts = Math.max(1, this.state.hearts - 1);
+        // Only deduct a heart for MCQ misses or low flashcard ratings (1-4)
+        if (!Number.isFinite(selfRating) || selfRating <= 4) {
+          this.state.hearts = Math.max(1, this.state.hearts - 1);
+        }
         this.sound.playWrong();
       }
       this.state.mastery[questionId] = cur;
