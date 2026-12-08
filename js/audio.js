@@ -1,10 +1,15 @@
 (function () {
   window.AnatomyWorld = window.AnatomyWorld || {};
 
+  const MUTE_STORAGE_KEY = "anatomy_world_muted_v1";
+
   class SoundEngine {
     constructor() {
       this.ctx = null;
       this.muted = false;
+      try {
+        this.muted = localStorage.getItem(MUTE_STORAGE_KEY) === "1";
+      } catch (_) {}
       this.ambientNodes = null;
       this.started = false;
     }
@@ -27,6 +32,9 @@
 
     setMuted(mute) {
       this.muted = Boolean(mute);
+      try {
+        localStorage.setItem(MUTE_STORAGE_KEY, this.muted ? "1" : "0");
+      } catch (_) {}
       if (this.muted) {
         this.stopAmbient();
       } else if (this.ctx) {
@@ -95,6 +103,10 @@
             nodes.osc1.stop();
             nodes.osc2.stop();
             nodes.lfo.stop();
+            nodes.osc1.disconnect();
+            nodes.osc2.disconnect();
+            nodes.lfo.disconnect();
+            nodes.master.disconnect();
           } catch (_) {}
         }, 420);
       } catch (_) {}
