@@ -1161,6 +1161,156 @@ button, input, select, textarea {
   color: var(--gold-bright);
 }
 
+.hud-coins {
+  background: rgba(230, 184, 92, 0.14);
+  border-color: rgba(230, 184, 92, 0.38);
+  color: var(--gold-bright);
+}
+
+.hud-streak {
+  background: rgba(255, 130, 65, 0.2);
+  border-color: rgba(255, 170, 80, 0.55);
+  color: #ffe299;
+}
+
+.hud-streak.hot {
+  background: linear-gradient(135deg, rgba(255, 120, 60, 0.32), rgba(87, 217, 210, 0.26));
+  border-color: #67f5ff;
+  box-shadow: 0 0 12px rgba(103, 245, 255, 0.32);
+}
+
+/* Shrine Boss Shield Bar & Hit Shake */
+.boss-shield-bar {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(145, 92, 255, 0.12);
+  border: 1px solid rgba(230, 184, 92, 0.42);
+}
+
+.boss-shield-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--gold-bright);
+  margin-bottom: 6px;
+}
+
+.boss-shield-track {
+  height: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.boss-shield-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff7eb6, #ffe199, #57d9d2);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes cardShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  45% { transform: translateX(6px); }
+  70% { transform: translateX(-4px); }
+  88% { transform: translateX(3px); }
+}
+
+.encounter-card.boss-hit {
+  animation: cardShake 0.32s ease;
+  box-shadow: 0 0 36px rgba(103, 245, 255, 0.35), var(--shadow-lg);
+}
+
+/* Merchant Pip's Shop Modal */
+.shop-tab {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 8px 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shop-tab.active {
+  background: rgba(230, 184, 92, 0.2);
+  color: var(--gold-bright);
+  border-color: var(--border-gold);
+}
+
+.shop-feedback {
+  margin: 0 0 12px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(79, 209, 155, 0.14);
+  border: 1px solid rgba(79, 209, 155, 0.4);
+  color: #c4ffe6;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.shop-feedback.warn {
+  background: rgba(224, 93, 109, 0.14);
+  border-color: rgba(224, 93, 109, 0.45);
+  color: #ffc2ca;
+}
+
+.shop-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+}
+
+.shop-item-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+}
+
+.shop-item-card.equipped {
+  border-color: var(--emerald);
+  background: rgba(79, 209, 155, 0.1);
+}
+
+.shop-item-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.shop-item-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+.shop-item-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.map-fast-travel-btn {
+  margin-top: 8px;
+  width: 100%;
+}
+
+.map-pos-sanctuary { grid-column: 2; grid-row: 3; }
+
 .zone-pill {
   font-family: Georgia, serif;
   font-weight: 700;
@@ -1742,7 +1892,7 @@ kbd {
     grid-template-columns: 1fr;
     grid-template-rows: auto;
   }
-  .map-pos-osseon, .map-pos-synapse, .map-pos-crossroads, .map-pos-cardia {
+  .map-pos-osseon, .map-pos-synapse, .map-pos-crossroads, .map-pos-cardia, .map-pos-sanctuary {
     grid-column: auto;
     grid-row: auto;
   }
