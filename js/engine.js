@@ -123,6 +123,60 @@
         if (!Array.isArray(state.cosmetics.owned)) state.cosmetics.owned = ["cloak:emerald", "hat:hood", "pet:none"];
         if (!Array.isArray(state.cosmetics.decor)) state.cosmetics.decor = [];
       }
+
+      // Build or repair full-deck regional pools so every card in the deck has a home region
+      const deckIds = (state.deckMeta && Array.isArray(state.deckMeta.deckIds) && state.deckMeta.deckIds.length)
+        ? state.deckMeta.deckIds
+        : Object.keys(state.questionMap || {});
+      const hasValidPools =
+        state.regionPools &&
+        Array.isArray(state.regionPools.osseon) &&
+        Array.isArray(state.regionPools.cardia) &&
+        Array.isArray(state.regionPools.synapse) &&
+        state.regionPools.osseon.length + state.regionPools.cardia.length + state.regionPools.synapse.length >= deckIds.length;
+
+      if (!hasValidPools && window.AnatomyWorld.NoteAnalyzer && typeof window.AnatomyWorld.NoteAnalyzer.buildRegionPools === "function") {
+        const deckQs = deckIds.map((id) => state.questionMap[id]).filter(Boolean);
+        state.regionPools = window.AnatomyWorld.NoteAnalyzer.buildRegionPools(deckQs);
+      }
+
+      let masteredNow = 0;
+      for (const id of deckIds) {
+        if (state.mastery && state.mastery[id] && state.mastery[id].mastered) masteredNow++;
+      }
+      if (!Number.isFinite(state.lastMilestone)) {
+        state.lastMilestone = Math.floor(masteredNow / 10) * 10;
+      }
+
+      // Migrate older saves that completed under the old 14-card cap so the player can
+      // continue their full-deck campaign while keeping all mastered cards, coins, pets & gear!
+      if (deckIds.length > 0 && masteredNow < deckIds.length && state.regionPools) {
+        const sealByRegion = {
+          osseon: "seal_structure",
+          cardia: "seal_flow",
+          synapse: "seal_signal"
+        };
+        let reOpened = false;
+        for (const [regionId, sealId] of Object.entries(sealByRegion)) {
+          const pool = state.regionPools[regionId] || [];
+          const hasUnmastered = pool.some((id) => !state.mastery || !state.mastery[id] || !state.mastery[id].mastered);
+          if (hasUnmastered && Array.isArray(state.seals) && state.seals.includes(sealId)) {
+            state.seals = state.seals.filter((s) => s !== sealId);
+            reOpened = true;
+          }
+        }
+        if (state.victoryTriggered) {
+          state.victoryTriggered = false;
+          if (Array.isArray(state.completedQuests)) {
+            state.completedQuests = state.completedQuests.filter((q) => q !== "main_seals");
+          }
+          reOpened = true;
+        }
+        if (reOpened) {
+          state._migratedToFullDeck = true;
+        }
+      }
+
       return state;
     }
 
@@ -132,6 +186,7 @@
         deck,
         WD.NPCS_BY_ZONE
       );
+      const regionPools = window.AnatomyWorld.NoteAnalyzer.buildRegionPools(deck.questions);
 
       return {
         deckMeta: {
@@ -144,6 +199,7 @@
         mapTheme: WD.MAP_THEMES && WD.MAP_THEMES[mapTheme] ? mapTheme : "forest",
         questionMap,
         npcAssignments: assignments,
+        regionPools,
         zone: "crossroads",
         player: {
           x: 12 * this.tileSize,
@@ -167,6 +223,7 @@
         streak: 0,
         bestStreak: 0,
         lightningBest: 0,
+        lastMilestone: 0,
         openedChests: [],
         cosmetics: {
           cloak: "emerald",
@@ -217,7 +274,13 @@
         this.paused = false;
         const zoneDef = WD.ZONES[this.state.zone];
         const theme = this.getTheme();
-        if (zoneDef) this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
+        if (this.state._migratedToFullDeck) {
+          delete this.state._migratedToFullDeck;
+          this.saveProgress();
+          this.showZoneBanner("Full-Deck Campaign Active!", "Master every card in all 3 realms to restore the Codex");
+        } else if (zoneDef) {
+          this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
+        }
         this.startLoop();
         this.emitStateUpdate();
         return true;
@@ -361,13 +424,96 @@
       return 1;
     }
 
-    getScholarRank() {
+    getRegionForZone(zoneId) {
+      const WD = window.AnatomyWorld.WorldData;
+      const z = WD.ZONES && WD.ZONES[zoneId];
+      const base = (z && z.parentZone) || zoneId;
+      if (base === "osseon" || base === "cardia" || base === "synapse") return base;
+      return null;
+    }
+
+    getRegionProgress(regionId) {
+      if (!this.state || !regionId) {
+        return { regionId, mastered: 0, total: 0, remaining: 0, unmasteredIds: [], bossTrialSize: 3, isFinalBossReady: true, isComplete: true };
+      }
+      const pool = (this.state.regionPools && this.state.regionPools[regionId]) || [];
+      const validIds = pool.filter((id) => Boolean(this.state.questionMap[id]));
+      const unmasteredIds = [];
+      let mastered = 0;
+      for (const id of validIds) {
+        const m = this.state.mastery[id];
+        if (m && m.mastered) mastered++;
+        else unmasteredIds.push(id);
+      }
+      const total = validIds.length;
+      const remaining = unmasteredIds.length;
+      const bossTrialSize = total === 0 ? 0 : Math.min(5, Math.max(1, Math.min(total, total <= 6 ? Math.min(2, total) : Math.ceil(total * 0.18))));
+      return {
+        regionId,
+        mastered,
+        total,
+        remaining,
+        unmasteredIds,
+        bossTrialSize,
+        isFinalBossReady: remaining <= bossTrialSize,
+        isComplete: remaining === 0
+      };
+    }
+
+    getEncounterBatchSize() {
       const stats = this.getMasteryStats();
-      const score = stats.mastered * 2 + (this.state ? this.state.seals.length * 8 + this.state.openedChests.length * 3 : 0);
-      if (score >= 70) return { title: "Grand Archivist", icon: "👑", level: 5 };
-      if (score >= 42) return { title: "Master Scholar", icon: "🌟", level: 4 };
-      if (score >= 22) return { title: "Anatomist", icon: "🧬", level: 3 };
-      if (score >= 8) return { title: "Apprentice Healer", icon: "🌿", level: 2 };
+      if (stats.total <= 18) return 2;
+      if (stats.total <= 40) return 3;
+      if (stats.total <= 100) return 4;
+      return 5;
+    }
+
+    getAllUnmasteredIds() {
+      if (!this.state) return [];
+      const deckIds = (this.state.deckMeta && this.state.deckMeta.deckIds) || Object.keys(this.state.questionMap);
+      return deckIds.filter((id) => {
+        if (!this.state.questionMap[id]) return false;
+        const m = this.state.mastery[id];
+        return !m || !m.mastered;
+      });
+    }
+
+    getNextUnmasteredCards(regionId, count) {
+      if (!this.state) return [];
+      const targetCount = Math.max(1, count || this.getEncounterBatchSize());
+      const reviewSet = new Set(this.state.reviewQueue || []);
+      let pool = [];
+      if (regionId) {
+        const rp = this.getRegionProgress(regionId);
+        // Unseen cards in this region first, then missed review cards in this region
+        const unseen = rp.unmasteredIds.filter((id) => !reviewSet.has(id));
+        const reviewInRegion = rp.unmasteredIds.filter((id) => reviewSet.has(id));
+        pool = [...unseen, ...reviewInRegion];
+      } else {
+        const allUnmastered = this.getAllUnmasteredIds();
+        const unseen = allUnmastered.filter((id) => !reviewSet.has(id));
+        const reviewAll = allUnmastered.filter((id) => reviewSet.has(id));
+        pool = [...unseen, ...reviewAll];
+      }
+      return pool.slice(0, targetCount);
+    }
+
+    isFullDeckMastered() {
+      const stats = this.getMasteryStats();
+      return stats.total > 0 && stats.mastered >= stats.total;
+    }
+
+    isVictoryReady() {
+      return Boolean(this.state && this.state.seals.length >= 3 && this.isFullDeckMastered());
+    }
+
+    getScholarRank() {
+      const ratio = this.getMasteryRatio();
+      const seals = this.state ? this.state.seals.length : 0;
+      if (ratio >= 0.95 && seals >= 3) return { title: "Grand Archivist", icon: "👑", level: 5 };
+      if (ratio >= 0.65) return { title: "Master Scholar", icon: "🌟", level: 4 };
+      if (ratio >= 0.35) return { title: "Anatomist", icon: "🧬", level: 3 };
+      if (ratio >= 0.12) return { title: "Apprentice Healer", icon: "🌿", level: 2 };
       return { title: "Novice Seeker", icon: "🏮", level: 1 };
     }
 
@@ -458,20 +604,51 @@
       if (!this.state.hasLantern) {
         return "Speak with Elder Veyra near the Obelisk in Crossroads Haven.";
       }
+
+      // If currently inside a region (or its cottages) whose Seal is not yet claimed, show live regional progress!
+      const curRegion = this.getRegionForZone(this.state.zone);
+      const regionInfo = {
+        osseon: { name: "Osseon Ridge", sealId: "seal_structure", sealName: "Seal of Structure", guardian: "Guardian of Structure" },
+        cardia: { name: "Cardia Harbor", sealId: "seal_flow", sealName: "Seal of Flow", guardian: "Guardian of Flow" },
+        synapse: { name: "Synapse Hollow", sealId: "seal_signal", sealName: "Seal of Signal", guardian: "Guardian of Signal" }
+      };
+
+      if (curRegion && !this.state.seals.includes(regionInfo[curRegion].sealId)) {
+        const rp = this.getRegionProgress(curRegion);
+        const info = regionInfo[curRegion];
+        if (rp.remaining === 0) {
+          return `${info.name} 100% mastered! Speak with the ${info.guardian} to claim the ${info.sealName}.`;
+        }
+        if (rp.isFinalBossReady) {
+          return `${info.name}: Final ${rp.remaining} card${rp.remaining === 1 ? "" : "s"} left! Challenge the ${info.guardian} to claim the ${info.sealName}!`;
+        }
+        return `${info.name}: ${rp.mastered}/${rp.total} mastered (${rp.remaining} left) — talk to villagers, cottages & the Shrine to unseal the ${info.sealName}.`;
+      }
+
       if (this.state.seals.length < 3) {
         const missing = [];
-        if (!this.state.seals.includes("seal_structure")) missing.push("Osseon Ridge (North)");
-        if (!this.state.seals.includes("seal_flow")) missing.push("Cardia Harbor (East)");
-        if (!this.state.seals.includes("seal_signal")) missing.push("Synapse Hollow (West)");
-        return `Claim the remaining Seals (${this.state.seals.length}/3): ${missing.join(", ")}.`;
+        for (const [rId, info] of Object.entries(regionInfo)) {
+          if (!this.state.seals.includes(info.sealId)) {
+            const rp = this.getRegionProgress(rId);
+            missing.push(`${info.name} (${rp.remaining} left)`);
+          }
+        }
+        return `Master all 3 realms (${this.state.seals.length}/3 Seals): ${missing.join(" • ")}.`;
       }
+
+      const stats = this.getMasteryStats();
+      const totalLeft = Math.max(0, stats.total - stats.mastered);
+      if (totalLeft > 0) {
+        return `All 3 Seals held — master the last ${totalLeft} card${totalLeft === 1 ? "" : "s"} in your deck to restore the Veiled Corpus!`;
+      }
+
       if (!this.state.victoryTriggered) {
-        return "All 3 Seals reclaimed! Return to Elder Veyra in Crossroads Haven to lift the mist.";
+        return `All 3 Seals & ${stats.mastered}/${stats.total} cards mastered! Return to Elder Veyra in Crossroads Haven!`;
       }
       if (this.state.reviewQueue.length > 0) {
         return `The Veiled Corpus is restored! Visit Archivist Mael to review ${this.state.reviewQueue.length} concept(s).`;
       }
-      return "The Veiled Corpus is illuminated! Continue exploring or create new questions.";
+      return "100% Codex Mastery! Enjoy Lightning Trials, Pip's Shop, or upload a new Anki deck anytime.";
     }
 
     getMasteryStats() {
@@ -519,6 +696,8 @@
       }
       let coinsEarned = 0;
       let multiplier = 1;
+      let milestoneReached = null;
+      const wasMastered = Boolean(cur.mastered);
       if (isCorrect) {
         cur.correct += 1;
         cur.mastered = true;
@@ -553,9 +732,30 @@
         this.sound.playWrong();
       }
       this.state.mastery[questionId] = cur;
+
+      // Every 10 newly mastered cards awards a Celebration Milestone Bonus (+35 Coins & +1 Hint)!
+      if (isCorrect && !wasMastered) {
+        const stats = this.getMasteryStats();
+        const nextMilestone = (this.state.lastMilestone || 0) + 10;
+        if (stats.mastered >= nextMilestone) {
+          this.state.lastMilestone = Math.floor(stats.mastered / 10) * 10;
+          this.state.coins += 35;
+          this.state.hints += 1;
+          milestoneReached = this.state.lastMilestone;
+          this.sound.playChestOpen();
+          this.spawnSparkles(this.state.player.x, this.state.player.y, "#67f5ff", 28);
+          this.addFloatingText(
+            this.state.player.x,
+            this.state.player.y - 44,
+            `🎉 ${milestoneReached} MASTERED! +35 🪙 +1 ✨`,
+            "#67f5ff"
+          );
+        }
+      }
+
       this.saveProgress();
       this.emitStateUpdate();
-      return { coinsEarned, streak: this.state.streak, multiplier };
+      return { coinsEarned, streak: this.state.streak, multiplier, milestoneReached };
     }
 
     useHint() {
@@ -587,7 +787,7 @@
           this.state.hints += 2;
           this.sound.playLantern();
           this.spawnSparkles(this.state.player.x, this.state.player.y, "#ffd27a", 24);
-        } else if (this.state.seals.length >= 3 && !this.state.victoryTriggered) {
+        } else if (this.isVictoryReady() && !this.state.victoryTriggered) {
           this.state.victoryTriggered = true;
           if (!this.state.completedQuests.includes("main_seals")) {
             this.state.completedQuests.push("main_seals");
@@ -602,8 +802,10 @@
           if (npc.questId && !this.state.completedQuests.includes(npc.questId)) {
             this.state.completedQuests.push(npc.questId);
           }
-        } else if (this.state.hints < 2) {
-          this.state.hints = 2;
+        } else {
+          this.state.coins += 15;
+          if (this.state.hints < 2) this.state.hints = 2;
+          this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 20, "+15 🪙", "#ffe58a");
         }
         this.sound.playLantern();
         this.spawnSparkles(this.state.player.x, this.state.player.y, "#8ef0c2", 18);
@@ -625,6 +827,11 @@
         }
         this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#96e8ff", 18);
         this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 20, "+20 🪙", "#ffe58a");
+      } else {
+        // Repeat study batch completion bonus while clearing a large deck!
+        this.state.coins += 15;
+        this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#96e8ff", 14);
+        this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 20, "+15 🪙", "#ffe58a");
       }
 
       this.saveProgress();
@@ -1801,20 +2008,37 @@
       // Status indicator badge above NPC
       const completed = this.state.completedNpcs.includes(npc.id);
       const isElderVictoryReady =
-        npc.id === "npc_elder_veyra" && this.state.seals.length >= 3 && !this.state.victoryTriggered;
-      const isArchivistActive = npc.role === "archivist" && this.state.reviewQueue.length > 0;
+        npc.id === "npc_elder_veyra" && this.isVictoryReady() && !this.state.victoryTriggered;
+      const isArchivistActive =
+        npc.role === "archivist" && (this.state.reviewQueue.length > 0 || this.getAllUnmasteredIds().length > 0);
       const isLectern = npc.role === "lectern";
       const isLightning = npc.role === "lightning";
       const isShop = npc.role === "shop";
+      const npcRegion = this.getRegionForZone(npc.zone);
+      const hasRegionStudyCards =
+        npc.role === "guardian"
+          ? Boolean(npc.sealId && !this.state.seals.includes(npc.sealId))
+          : (npc.role === "villager" || npc.role === "relic" || npc.role === "healer") &&
+            (npcRegion ? this.getRegionProgress(npcRegion).remaining > 0 : this.getAllUnmasteredIds().length > 0);
+      const isRepeatStudy = completed && hasRegionStudyCards && npc.role !== "guardian" && npc.id !== "npc_elder_veyra";
 
-      if (isShop || isLightning || isLectern || isArchivistActive || isElderVictoryReady || (!completed && npc.role !== "archivist")) {
+      if (
+        isShop ||
+        isLightning ||
+        isLectern ||
+        isArchivistActive ||
+        isElderVictoryReady ||
+        (npc.role === "guardian" && hasRegionStudyCards) ||
+        (!completed && npc.role !== "archivist" && npc.role !== "guardian") ||
+        isRepeatStudy
+      ) {
         const badgeY = y - 27 + Math.sin(this.elapsed * 4 + x) * 2.5;
         ctx.save();
         ctx.fillStyle = isShop
           ? "#ff9de2"
           : isLightning
           ? "#ffdd57"
-          : isLectern || isArchivistActive
+          : isLectern || isArchivistActive || isRepeatStudy
           ? "#57d9d2"
           : npc.role === "guardian" || isElderVictoryReady
           ? "#ffd25a"
@@ -1826,7 +2050,11 @@
         ctx.font = "800 11px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(isShop ? "$" : isLightning ? "⚡" : isLectern ? "✦" : isArchivistActive ? "?" : "!", x, badgeY + 0.5);
+        ctx.fillText(
+          isShop ? "$" : isLightning ? "⚡" : isLectern || isRepeatStudy ? "✦" : isArchivistActive ? "?" : "!",
+          x,
+          badgeY + 0.5
+        );
         ctx.restore();
       }
     }
