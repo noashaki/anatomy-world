@@ -133,8 +133,8 @@
       this.paused = false;
       const theme = this.getTheme();
       this.showZoneBanner(`${theme.name} — Crossroads Haven`, theme.tagline);
-      this.emitStateUpdate();
       this.startLoop();
+      this.emitStateUpdate();
     }
 
     loadSavedGame() {
@@ -150,8 +150,8 @@
         const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
         const theme = this.getTheme();
         if (zoneDef) this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
-        this.emitStateUpdate();
         this.startLoop();
+        this.emitStateUpdate();
         return true;
       } catch (_) {
         return false;
@@ -195,6 +195,7 @@
     startLoop() {
       if (this._rafId) cancelAnimationFrame(this._rafId);
       this.lastTime = performance.now();
+      this.render();
       const loop = (now) => {
         const dt = Math.min(0.05, (now - this.lastTime) / 1000);
         this.lastTime = now;
@@ -255,7 +256,11 @@
 
     emitStateUpdate() {
       if (this.cb.onStateChange && this.state) {
-        this.cb.onStateChange(this.state, this.getObjectiveSummary());
+        try {
+          this.cb.onStateChange(this.state, this.getObjectiveSummary());
+        } catch (err) {
+          if (typeof console !== "undefined" && console.error) console.error(err);
+        }
       }
     }
 
