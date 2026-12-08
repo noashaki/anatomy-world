@@ -1874,6 +1874,60 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
     return { assignments, questionMap };
   }
 
+  // Partitions EVERY card in the deck evenly across the 3 main realms (matching body systems first,
+  // then balancing overflow so every region owns ~1/3 of your deck and no card is left behind!)
+  function buildRegionPools(questions) {
+    const pools = { osseon: [], cardia: [], synapse: [] };
+    const list = Array.isArray(questions) ? questions : [];
+    const regionOrder = ["osseon", "cardia", "synapse"];
+    const overflow = [];
+
+    for (const q of list) {
+      if (!q || !q.id) continue;
+      const sys = q.system || "general";
+      if (sys === "skeletal" || sys === "muscular") {
+        pools.osseon.push(q.id);
+      } else if (sys === "circulatory" || sys === "respiratory") {
+        pools.cardia.push(q.id);
+      } else if (sys === "nervous") {
+        pools.synapse.push(q.id);
+      } else {
+        overflow.push(q.id);
+      }
+    }
+
+    // Place general/unclassified cards into whichever region currently has the fewest cards
+    for (const id of overflow) {
+      let smallest = regionOrder[0];
+      for (const r of regionOrder) {
+        if (pools[r].length < pools[smallest].length) smallest = r;
+      }
+      pools[smallest].push(id);
+    }
+
+    // Balance if one body system dominates (e.g. an entire Anki deck on muscles or bones)
+    // so every region stays fun, evenly paced, and holds ~1/3 of the full deck
+    const total = pools.osseon.length + pools.cardia.length + pools.synapse.length;
+    if (total >= 3) {
+      const targetMax = Math.ceil(total / 3);
+      let guard = total * 2;
+      while (guard-- > 0) {
+        let largest = regionOrder[0];
+        let smallest = regionOrder[0];
+        for (const r of regionOrder) {
+          if (pools[r].length > pools[largest].length) largest = r;
+          if (pools[r].length < pools[smallest].length) smallest = r;
+        }
+        if (pools[largest].length - pools[smallest].length <= 1 || pools[largest].length <= targetMax) {
+          break;
+        }
+        pools[smallest].push(pools[largest].pop());
+      }
+    }
+
+    return pools;
+  }
+
   window.AnatomyWorld.NoteAnalyzer = {
     extractContentFromFile,
     extractTextFromFile,
@@ -1885,6 +1939,7 @@ ${(notesText || "(No text notes provided—generate visual anatomy questions fro
     createManualQuestion,
     buildManualDeck,
     assignDeckToEncounters,
+    buildRegionPools,
     classifySystem
   };
 })();
