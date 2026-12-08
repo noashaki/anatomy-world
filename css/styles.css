@@ -1561,6 +1561,7 @@ kbd {
   line-height: 1.65;
   color: #ebf0f2;
   margin: 4px 0 18px;
+  white-space: pre-line;
 }
 
 .q-meta-row {
@@ -1820,6 +1821,31 @@ kbd {
   margin: 0 0 8px;
   font-size: 0.8rem;
   color: var(--text-muted);
+}
+
+.map-region-progress {
+  margin: 6px 0 10px;
+}
+
+.map-region-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.map-region-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #57d9d2, #ffd25a);
+  transition: width 0.25s ease;
+}
+
+.map-region-count {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #d6e6f0;
 }
 
 .map-pos-osseon { grid-column: 2; grid-row: 1; }
