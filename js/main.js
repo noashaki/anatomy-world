@@ -55,11 +55,15 @@
   const btnLantern = document.getElementById("btn-lantern");
   const lanternLabel = document.getElementById("lantern-label");
   const hudHintsCount = document.getElementById("hud-hints-count");
+  const hudCoinsCount = document.getElementById("hud-coins-count");
+  const hudStreakChip = document.getElementById("hud-streak-chip");
+  const hudStreakCount = document.getElementById("hud-streak-count");
   const hudZoneName = document.getElementById("hud-zone-name");
   const hudMasteryFill = document.getElementById("hud-mastery-fill");
   const hudMasteryText = document.getElementById("hud-mastery-text");
   const hudObjective = document.getElementById("hud-objective");
   const hudThemeSelect = document.getElementById("hud-theme-select");
+  const btnOpenShop = document.getElementById("btn-open-shop");
   const btnOpenCodex = document.getElementById("btn-open-codex");
   const btnOpenMap = document.getElementById("btn-open-map");
   const btnMute = document.getElementById("btn-mute");
@@ -67,15 +71,20 @@
 
   // DOM Elements — Encounter Modal
   const encounterModal = document.getElementById("encounter-modal");
+  const encounterCard = encounterModal.querySelector(".encounter-card");
   const encPortrait = document.getElementById("enc-portrait");
   const encNpcName = document.getElementById("enc-npc-name");
   const encNpcTitle = document.getElementById("enc-npc-title");
+  const encTimerPill = document.getElementById("enc-timer-pill");
   const encProgressPill = document.getElementById("enc-progress-pill");
   const btnCloseEncounter = document.getElementById("btn-close-encounter");
   const encNarrativeView = document.getElementById("enc-narrative-view");
   const encNarrativeText = document.getElementById("enc-narrative-text");
   const btnEncContinue = document.getElementById("btn-enc-continue");
   const encQuestionView = document.getElementById("enc-question-view");
+  const encBossBar = document.getElementById("enc-boss-bar");
+  const encBossHpText = document.getElementById("enc-boss-hp-text");
+  const encBossHpFill = document.getElementById("enc-boss-hp-fill");
   const qSystemPill = document.getElementById("q-system-pill");
   const qTypePill = document.getElementById("q-type-pill");
   const qSourcePill = document.getElementById("q-source-pill");
@@ -119,6 +128,14 @@
   const btnVictoryContinue = document.getElementById("btn-victory-continue");
   const btnVictoryNewNotes = document.getElementById("btn-victory-new-notes");
 
+  // DOM Elements — Shop Modal
+  const shopModal = document.getElementById("shop-modal");
+  const shopCoinsPill = document.getElementById("shop-coins-pill");
+  const shopFeedback = document.getElementById("shop-feedback");
+  const shopItemsGrid = document.getElementById("shop-items-grid");
+  const shopTabs = Array.from(document.querySelectorAll(".shop-tab"));
+  const btnCloseShop = document.getElementById("btn-close-shop");
+
   // DOM Elements — Lightbox
   const imageLightbox = document.getElementById("image-lightbox");
   const lightboxImg = document.getElementById("lightbox-img");
@@ -136,6 +153,8 @@
   let activeEncounter = null;
   let parsedAnkiPackage = null;
   let questionRenderSeq = 0;
+  let lightningTimerId = null;
+  let activeShopCategory = "cloaks";
 
   function loadMapThemeFromStorage() {
     try {
@@ -387,6 +406,7 @@
   const engine = new AW.GameEngine(canvas, {
     onStateChange: renderHud,
     onNpcInteract: openNpcEncounter,
+    onChestInteract: openChestEncounter,
     onSignRead: openSignModal
   });
 
@@ -603,8 +623,14 @@
     btnLantern.classList.toggle("active", state.hasLantern && state.lanternActive);
     lanternLabel.textContent = !state.hasLantern ? "Locked" : state.lanternActive ? "Lit" : "Dim";
 
-    // Hints
+    // Hints, Coins & Study Streak
     hudHintsCount.textContent = String(state.hints);
+    hudCoinsCount.textContent = String(state.coins || 0);
+    const streak = state.streak || 0;
+    const mult = engine.getStreakMultiplier();
+    hudStreakChip.hidden = streak < 2;
+    hudStreakCount.textContent = mult > 1 ? `${streak} (${mult}x)` : String(streak);
+    hudStreakChip.classList.toggle("hot", streak >= 5);
 
     // Zone & active map theme
     const zoneDef = AW.WorldData.ZONES[state.zone];
@@ -634,6 +660,7 @@
     btnMute.textContent = muted ? "🔇" : "🔊";
   });
 
+  btnOpenShop.addEventListener("click", () => openShopModal());
   btnOpenCodex.addEventListener("click", () => openCodexModal("quests"));
   btnOpenMap.addEventListener("click", () => openCodexModal("map"));
 
@@ -647,6 +674,12 @@
   // ================= PORTRAIT GENERATOR =================
   function buildNpcPortraitSvg(npc) {
     const c = npc.colors || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
+    if (npc.role === "lightning") {
+      return `<svg viewBox="0 0 64 64" width="48" height="48">
+        <rect x="14" y="12" width="36" height="42" rx="8" fill="#6b4514" stroke="#ffdd57" stroke-width="2.5"/>
+        <polygon points="35,16 22,34 32,34 28,49 43,29 33,29" fill="#fff199"/>
+      </svg>`;
+    }
     if (npc.role === "lectern") {
       return `<svg viewBox="0 0 64 64" width="48" height="48">
         <rect x="26" y="34" width="12" height="22" rx="2" fill="#5c3b20"/>
@@ -674,9 +707,196 @@
     </svg>`;
   }
 
+  // ================= MERCHANT PIP'S COSMETIC, PET & TROPHY SHOP =================
+  function openShopModal(defaultCategory) {
+    if (!engine.state) return;
+    engine.setPaused(true);
+    if (defaultCategory) activeShopCategory = defaultCategory;
+    shopFeedback.hidden = true;
+    renderShopModal();
+    shopModal.hidden = false;
+  }
+
+  function closeShopModal() {
+    shopModal.hidden = true;
+    engine.setPaused(false);
+  }
+
+  btnCloseShop.addEventListener("click", closeShopModal);
+  shopTabs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeShopCategory = btn.dataset.shopCat;
+      shopFeedback.hidden = true;
+      renderShopModal();
+    });
+  });
+
+  function renderShopModal() {
+    const state = engine.state;
+    const items = (AW.WorldData.SHOP_ITEMS && AW.WorldData.SHOP_ITEMS[activeShopCategory]) || [];
+    shopCoinsPill.textContent = `🪙 ${state.coins || 0} Coins`;
+    shopTabs.forEach((b) => b.classList.toggle("active", b.dataset.shopCat === activeShopCategory));
+
+    const cos = state.cosmetics || { cloak: "emerald", hat: "hood", pet: "none", owned: [], decor: [] };
+    const prefix =
+      activeShopCategory === "cloaks"
+        ? "cloak"
+        : activeShopCategory === "hats"
+        ? "hat"
+        : activeShopCategory === "pets"
+        ? "pet"
+        : "decor";
+
+    shopItemsGrid.innerHTML = "";
+    items.forEach((item) => {
+      const ownedKey = `${prefix}:${item.id}`;
+      const isOwned =
+        item.cost === 0 ||
+        cos.owned.includes(ownedKey) ||
+        (activeShopCategory === "decor" && cos.decor.includes(item.id));
+      const isEquipped =
+        (activeShopCategory === "cloaks" && cos.cloak === item.id) ||
+        (activeShopCategory === "hats" && cos.hat === item.id) ||
+        (activeShopCategory === "pets" && cos.pet === item.id) ||
+        (activeShopCategory === "decor" && cos.decor.includes(item.id));
+
+      const card = document.createElement("div");
+      card.className = `shop-item-card ${isEquipped ? "equipped" : ""}`;
+
+      const swatchStyle = item.cloak
+        ? `background:linear-gradient(135deg, ${item.cloak}, ${item.hood}); border-color:${item.trim};`
+        : "background:rgba(255,255,255,0.08);";
+
+      card.innerHTML = `
+        <div>
+          <div class="shop-item-top">
+            <div class="shop-item-swatch" style="${swatchStyle}">${item.icon || "✦"}</div>
+            <div>
+              <strong style="font-size:0.9rem">${escapeHtml(item.name)}</strong>
+              <div class="muted" style="font-size:0.74rem">${isOwned ? (isEquipped ? "Equipped" : "Owned") : `🪙 ${item.cost} Coins`}</div>
+            </div>
+          </div>
+          ${item.desc ? `<p class="shop-item-desc" style="margin-top:7px">${escapeHtml(item.desc)}</p>` : ""}
+        </div>
+      `;
+
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = isEquipped ? "btn-ghost-sm" : isOwned ? "btn-secondary" : "btn-primary";
+      actionBtn.style.padding = "7px 10px";
+      actionBtn.style.fontSize = "0.82rem";
+      actionBtn.disabled = isEquipped;
+      actionBtn.textContent = isEquipped
+        ? activeShopCategory === "decor"
+          ? "✓ Placed in Trophy Hall"
+          : "✓ Equipped"
+        : isOwned
+        ? "Equip"
+        : `Buy • 🪙 ${item.cost}`;
+
+      actionBtn.addEventListener("click", () => {
+        const res = engine.buyOrEquipItem(activeShopCategory, item.id);
+        shopFeedback.hidden = false;
+        if (!res.ok) {
+          shopFeedback.className = "shop-feedback warn";
+          shopFeedback.textContent = res.reason;
+        } else {
+          shopFeedback.className = "shop-feedback";
+          shopFeedback.textContent = res.purchased
+            ? activeShopCategory === "decor"
+              ? `✓ Unlocked ${item.name}! Visit the Study & Trophy Hall (East cottage) to admire it.`
+              : `✓ Purchased & equipped ${item.name}!`
+            : `✓ Equipped ${item.name}!`;
+          renderShopModal();
+        }
+      });
+
+      card.appendChild(actionBtn);
+      shopItemsGrid.appendChild(card);
+    });
+  }
+
+  // ================= TREASURE CHEST ENCOUNTER =================
+  function getDeckCardPool(count) {
+    const state = engine.state;
+    const deckIds = ((state.deckMeta && state.deckMeta.deckIds) || Object.keys(state.questionMap)).filter(
+      (id) => Boolean(state.questionMap[id])
+    );
+    const reviewFirst = state.reviewQueue.filter((id) => state.questionMap[id]);
+    const unmastered = deckIds.filter((id) => {
+      const m = state.mastery[id];
+      return (!m || !m.mastered) && !reviewFirst.includes(id);
+    });
+    const shuffledAll = deckIds.slice().sort(() => Math.random() - 0.5);
+    const qIds = [];
+    for (const id of [...reviewFirst, ...unmastered, ...shuffledAll]) {
+      if (!qIds.includes(id)) qIds.push(id);
+      if (qIds.length >= count) break;
+    }
+    return qIds;
+  }
+
+  function openChestEncounter(chest) {
+    if (!engine.state || !chest) return;
+    engine.setPaused(true);
+    const qIds = getDeckCardPool(1);
+    activeEncounter = {
+      type: "questions",
+      isChest: true,
+      chest,
+      npc: { name: chest.label, role: "chest" },
+      questionIds: qIds,
+      currentIndex: 0,
+      correctCount: 0,
+      isReview: false
+    };
+    encPortrait.innerHTML = `<span style="font-size:28px">${chest.legendary ? "💎" : "🧰"}</span>`;
+    encNpcName.textContent = chest.label;
+    encNpcTitle.textContent = `Locked Treasure Chest • Reward: +${chest.coins} 🪙${chest.hints ? ` & +${chest.hints} ✨` : ""}`;
+    encProgressPill.hidden = true;
+    encTimerPill.hidden = true;
+    encNarrativeView.hidden = false;
+    encQuestionView.hidden = true;
+    encNarrativeText.textContent = `A glowing anatomical lock seals the ${chest.label}! Master 1 study card to pop it open and claim +${chest.coins} Gold Coins${chest.hints ? ` and +${chest.hints} Hint Elixir${chest.hints > 1 ? "s" : ""}` : ""}.`;
+    btnEncContinue.textContent = "Unlock Chest 🗝";
+    encounterModal.hidden = false;
+  }
+
+  function clearLightningTimer() {
+    if (lightningTimerId) {
+      clearInterval(lightningTimerId);
+      lightningTimerId = null;
+    }
+    encTimerPill.hidden = true;
+  }
+
+  function startLightningTimer() {
+    clearLightningTimer();
+    if (!activeEncounter || !activeEncounter.isLightning) return;
+    activeEncounter.timeLeft = 60;
+    encTimerPill.hidden = false;
+    encTimerPill.textContent = "⚡ 60s";
+    lightningTimerId = setInterval(() => {
+      if (!activeEncounter || !activeEncounter.isLightning) {
+        clearLightningTimer();
+        return;
+      }
+      activeEncounter.timeLeft -= 1;
+      encTimerPill.textContent = `⚡ ${Math.max(0, activeEncounter.timeLeft)}s`;
+      if (activeEncounter.timeLeft <= 5 && activeEncounter.timeLeft > 0) {
+        engine.sound.playTick();
+      }
+      if (activeEncounter.timeLeft <= 0) {
+        clearLightningTimer();
+        finishEncounterQuestions();
+      }
+    }, 1000);
+  }
+
   // ================= ENCOUNTER / DIALOGUE LOGIC =================
   function openSignModal(text) {
     engine.setPaused(true);
+    clearLightningTimer();
     activeEncounter = { type: "sign" };
     const zoneDef = AW.WorldData.ZONES[engine.state.zone];
     const isIndoors = Boolean(zoneDef && zoneDef.isInterior);
@@ -692,7 +912,14 @@
   }
 
   function openNpcEncounter(npc) {
+    // Merchant Pip opens the Cosmetic, Pet & Trophy Shop directly!
+    if (npc.role === "shop") {
+      openShopModal();
+      return;
+    }
+
     engine.setPaused(true);
+    clearLightningTimer();
     const state = engine.state;
     const completed = state.completedNpcs.includes(npc.id);
 
@@ -701,6 +928,27 @@
     encNpcTitle.textContent = npc.title;
     encProgressPill.hidden = true;
     encounterModal.hidden = false;
+
+    // Special Case 0: 60-Second Lightning Trial Podium
+    if (npc.role === "lightning") {
+      const qIds = getDeckCardPool(60);
+      activeEncounter = {
+        type: "questions",
+        npc,
+        questionIds: qIds,
+        currentIndex: 0,
+        correctCount: 0,
+        isReview: true,
+        isLightning: true,
+        timeLeft: 60
+      };
+      encNarrativeView.hidden = false;
+      encQuestionView.hidden = true;
+      const best = state.lightningBest || 0;
+      encNarrativeText.textContent = `Welcome to the 60-Second Lightning Trial! Race the clock to master as many cards from your deck as possible (+10 🪙 per card, plus streak multipliers). Current Personal Best: ${best} card${best === 1 ? "" : "s"}.`;
+      btnEncContinue.textContent = "⚡ Start 60s Trial!";
+      return;
+    }
 
     // Special Case 1: Elder Veyra Victory Celebration
     if (npc.id === "npc_elder_veyra" && state.seals.length >= 3 && !state.victoryTriggered) {
@@ -838,6 +1086,9 @@
       return;
     }
     if (activeEncounter.type === "questions") {
+      if (activeEncounter.isLightning && !lightningTimerId) {
+        startLightningTimer();
+      }
       renderCurrentQuestion();
     }
   });
@@ -863,7 +1114,21 @@
     encQuestionView.hidden = false;
 
     encProgressPill.hidden = false;
-    encProgressPill.textContent = `${enc.isReview ? "Review" : enc.npc.role === "guardian" ? "Trial" : "Riddle"} ${enc.currentIndex + 1} / ${enc.questionIds.length}`;
+    encProgressPill.textContent = enc.isLightning
+      ? `Cleared: ${enc.correctCount}`
+      : enc.isChest
+      ? "Chest Lock"
+      : `${enc.isReview ? "Review" : enc.npc.role === "guardian" ? "Trial" : "Riddle"} ${enc.currentIndex + 1} / ${enc.questionIds.length}`;
+
+    // Shrine Guardian Arcane Shield Boss Bar
+    const isBoss = Boolean(enc.npc && enc.npc.role === "guardian" && !enc.isReview);
+    encBossBar.hidden = !isBoss;
+    if (isBoss) {
+      const totalHp = enc.questionIds.length;
+      const remainingHp = Math.max(0, totalHp - enc.correctCount);
+      encBossHpText.textContent = `${remainingHp} / ${totalHp} Shield`;
+      encBossHpFill.style.width = `${Math.round((remainingHp / Math.max(1, totalHp)) * 100)}%`;
+    }
 
     const sysMeta = AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general;
     qSystemPill.textContent = sysMeta.name;
@@ -1025,13 +1290,33 @@
     }
   });
 
+  function triggerBossShieldHit() {
+    if (!activeEncounter || !activeEncounter.npc || activeEncounter.npc.role !== "guardian") return;
+    const totalHp = activeEncounter.questionIds.length;
+    const remainingHp = Math.max(0, totalHp - activeEncounter.correctCount);
+    encBossHpText.textContent = remainingHp === 0 ? "SHIELD SHATTERED!" : `${remainingHp} / ${totalHp} Shield`;
+    encBossHpFill.style.width = `${Math.round((remainingHp / Math.max(1, totalHp)) * 100)}%`;
+    encounterCard.classList.remove("boss-hit");
+    void encounterCard.offsetWidth;
+    encounterCard.classList.add("boss-hit");
+  }
+
   function submitFlashcardRating(rating, q) {
     if (!activeEncounter || activeEncounter.answered) return;
     activeEncounter.answered = true;
     const isMastered = rating >= 7;
+    const isBoss = Boolean(activeEncounter.npc && activeEncounter.npc.role === "guardian" && !activeEncounter.isReview);
 
-    engine.recordAnswer(q.id, isMastered, rating);
-    if (isMastered) activeEncounter.correctCount += 1;
+    const res = engine.recordAnswer(q.id, isMastered, rating, {
+      isBoss,
+      isReview: activeEncounter.isReview,
+      isLightning: activeEncounter.isLightning
+    });
+    if (isMastered) {
+      activeEncounter.correctCount += 1;
+      if (isBoss) triggerBossShieldHit();
+      if (activeEncounter.isLightning) encProgressPill.textContent = `Cleared: ${activeEncounter.correctCount}`;
+    }
 
     fcRatingScale.querySelectorAll(".fc-rate-btn").forEach((btn) => {
       const val = Number(btn.dataset.rating);
@@ -1043,8 +1328,9 @@
 
     qFeedbackBox.hidden = false;
     qFeedbackBox.className = `feedback-box ${isMastered ? "correct" : "wrong"}`;
+    const coinTag = isMastered && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
     qFeedbackTitle.textContent = isMastered
-      ? `✦ Rated ${rating}/10 — Mastered & recorded in your Codex!`
+      ? `✦ Rated ${rating}/10 — Mastered!${coinTag}`
       : `↺ Rated ${rating}/10 — Added to Archivist Mael's review ledger.`;
     qFeedbackExplanation.textContent = isMastered
       ? "Strong recall! This flashcard counts toward completing your current quest or trial."
@@ -1052,7 +1338,9 @@
 
     btnNextQuestion.hidden = false;
     btnNextQuestion.textContent =
-      activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
+      activeEncounter.isLightning
+        ? "Next Card ⚡ →"
+        : activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
         ? "Next Question →"
         : "Finish Encounter →";
   }
@@ -1061,9 +1349,18 @@
     if (!activeEncounter || activeEncounter.answered) return;
     activeEncounter.answered = true;
     const isCorrect = selectedIdx === q.correctIndex;
+    const isBoss = Boolean(activeEncounter.npc && activeEncounter.npc.role === "guardian" && !activeEncounter.isReview);
 
-    engine.recordAnswer(q.id, isCorrect);
-    if (isCorrect) activeEncounter.correctCount += 1;
+    const res = engine.recordAnswer(q.id, isCorrect, null, {
+      isBoss,
+      isReview: activeEncounter.isReview,
+      isLightning: activeEncounter.isLightning
+    });
+    if (isCorrect) {
+      activeEncounter.correctCount += 1;
+      if (isBoss) triggerBossShieldHit();
+      if (activeEncounter.isLightning) encProgressPill.textContent = `Cleared: ${activeEncounter.correctCount}`;
+    }
 
     const buttons = qOptions.querySelectorAll(".q-option-btn");
     buttons.forEach((btn, idx) => {
@@ -1076,14 +1373,17 @@
 
     qFeedbackBox.hidden = false;
     qFeedbackBox.className = `feedback-box ${isCorrect ? "correct" : "wrong"}`;
+    const coinTag = isCorrect && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
     qFeedbackTitle.textContent = isCorrect
-      ? "✦ Correct! Concept recorded in your Codex."
+      ? `✦ Correct!${coinTag}`
       : "✕ Not quite — saved to Archivist Mael's review ledger.";
     qFeedbackExplanation.textContent = q.explanation;
 
     btnNextQuestion.hidden = false;
     btnNextQuestion.textContent =
-      activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
+      activeEncounter.isLightning
+        ? "Next Card ⚡ →"
+        : activeEncounter.currentIndex + 1 < activeEncounter.questionIds.length
         ? "Next Question →"
         : "Finish Encounter →";
   }
@@ -1101,6 +1401,11 @@
   btnNextQuestion.addEventListener("click", () => {
     if (!activeEncounter) return;
     activeEncounter.currentIndex += 1;
+    if (activeEncounter.isLightning && activeEncounter.currentIndex >= activeEncounter.questionIds.length) {
+      // Loop shuffled deck if player clears every card before 60s expires!
+      activeEncounter.questionIds = getDeckCardPool(60);
+      activeEncounter.currentIndex = 0;
+    }
     if (activeEncounter.currentIndex < activeEncounter.questionIds.length) {
       renderCurrentQuestion();
     } else {
@@ -1110,16 +1415,50 @@
 
   function finishEncounterQuestions() {
     const enc = activeEncounter;
+    clearLightningTimer();
     const total = enc.questionIds.length;
+    encQuestionView.hidden = true;
+    encNarrativeView.hidden = false;
+    encProgressPill.hidden = true;
+    encBossBar.hidden = true;
+
+    if (enc.isLightning) {
+      const score = enc.correctCount;
+      const prevBest = engine.state.lightningBest || 0;
+      const isNewRecord = score > prevBest && score > 0;
+      if (isNewRecord) {
+        engine.state.lightningBest = score;
+        engine.state.coins += 25;
+        engine.sound.playChestOpen();
+        engine.saveProgress();
+        engine.emitStateUpdate();
+      }
+      activeEncounter = { type: "reward" };
+      encNarrativeText.textContent = isNewRecord
+        ? `⚡ TIME'S UP! NEW PERSONAL BEST: ${score} card${score === 1 ? "" : "s"} mastered in 60 seconds! You earned a +25 🪙 New High Score bonus!`
+        : `⚡ TIME'S UP! You mastered ${score} card${score === 1 ? "" : "s"} in 60 seconds (Personal Best: ${engine.state.lightningBest || 0}). Step up to the podium anytime to beat your record!`;
+      btnEncContinue.textContent = "Awesome! ⚡";
+      return;
+    }
+
+    if (enc.isChest) {
+      activeEncounter = { type: "reward" };
+      if (enc.correctCount >= 1) {
+        const loot = engine.openChest(enc.chest);
+        encNarrativeText.textContent = `🎉 The lock springs open! Inside the ${enc.chest.label} you found +${loot.coinsEarned} Gold Coins${loot.hintsEarned ? ` and +${loot.hintsEarned} Hint Elixir${loot.hintsEarned > 1 ? "s" : ""}` : ""}! Visit Merchant Pip (or click 🛍 Shop) to spend your coins!`;
+        btnEncContinue.textContent = "Claim Treasure 🪙";
+      } else {
+        encNarrativeText.textContent = `The chest lock clicks shut for now—review that card in your Codex and try unlocking the ${enc.chest.label} again anytime!`;
+        btnEncContinue.textContent = "Try Again Later";
+      }
+      return;
+    }
+
     const passed = enc.isReview
       ? true
       : enc.npc.role === "guardian"
       ? enc.correctCount >= Math.max(2, total - 1)
       : enc.correctCount >= Math.ceil(total / 2);
-
-    encQuestionView.hidden = true;
-    encNarrativeView.hidden = false;
-    encProgressPill.hidden = true;
 
     if (enc.isReview) {
       activeEncounter = { type: "reward" };
@@ -1149,6 +1488,7 @@
   }
 
   function closeEncounterModal() {
+    clearLightningTimer();
     encounterModal.hidden = true;
     activeEncounter = null;
     engine.setPaused(false);
@@ -1160,7 +1500,9 @@
   function openCodexModal(defaultTab = "quests") {
     if (!engine.state) return;
     engine.setPaused(true);
-    codexDeckSubtitle.textContent = `Active Deck: ${engine.state.deckMeta.deckName} (${engine.state.deckMeta.totalDeckQuestions} concepts)`;
+    const rank = engine.getScholarRank();
+    const totalChests = Object.values(AW.WorldData.CHESTS_BY_ZONE || {}).reduce((acc, arr) => acc + arr.length, 0);
+    codexDeckSubtitle.textContent = `${rank.icon} ${rank.title} • ${engine.state.deckMeta.deckName} • Chests: ${engine.state.openedChests.length}/${totalChests} • Best Streak: ${engine.state.bestStreak || 0}`;
     switchCodexTab(defaultTab);
     codexModal.hidden = false;
   }
@@ -1322,11 +1664,13 @@
 
   function renderMapTab() {
     const state = engine.state;
+    const sanctuaryOpen = engine.isSecretSanctuaryUnlocked();
     const nodes = [
       { id: "osseon", cls: "map-pos-osseon", seal: "seal_structure", sealLabel: "🦴 Seal of Structure" },
       { id: "synapse", cls: "map-pos-synapse", seal: "seal_signal", sealLabel: "⚡ Seal of Signal" },
       { id: "crossroads", cls: "map-pos-crossroads", seal: null, sealLabel: "🏮 Starting Sanctuary" },
-      { id: "cardia", cls: "map-pos-cardia", seal: "seal_flow", sealLabel: "❤️ Seal of Flow" }
+      { id: "cardia", cls: "map-pos-cardia", seal: "seal_flow", sealLabel: "❤️ Seal of Flow" },
+      { id: "sanctuary", cls: "map-pos-sanctuary", seal: null, sealLabel: sanctuaryOpen ? "✨ Secret Realm Unlocked" : "🔒 50% Mastery or 2 Seals", isSecret: true }
     ];
 
     const currentZoneDef = AW.WorldData.ZONES[state.zone];
@@ -1338,23 +1682,36 @@
         const z = AW.WorldData.ZONES[n.id];
         const isCurrent = effectiveVillage === n.id;
         const hasSeal = n.seal && state.seals.includes(n.seal);
+        const canTravel = !isCurrent && (n.id === "crossroads" || state.visitedZones.includes(n.id) || (n.isSecret && sanctuaryOpen));
         const pill = isCurrent
           ? `<span class="pill pill-gold">${isIndoors ? `Indoors: ${escapeHtml(currentZoneDef.name)}` : "You Are Here"}</span>`
           : hasSeal
           ? `<span class="pill pill-emerald">Seal Claimed</span>`
-          : `<span class="pill pill-muted">${n.sealLabel}</span>`;
+          : `<span class="pill ${n.isSecret && sanctuaryOpen ? "pill-cyan" : "pill-muted"}">${n.sealLabel}</span>`;
+        const travelBtn = canTravel
+          ? `<button type="button" class="btn-secondary map-fast-travel-btn" data-travel-zone="${n.id}">✨ Fast Travel</button>`
+          : "";
         return `<div class="map-node ${n.cls} ${isCurrent ? "current" : ""}">
           <h4>${escapeHtml(z.name)}</h4>
           <p>${escapeHtml(z.subtitle)}</p>
           ${pill}
+          ${travelBtn}
         </div>`;
       })
       .join("");
 
     tabMap.innerHTML = `
-      <p class="muted" style="margin-top:0">Walk along the North, East, or West paths out of Crossroads Haven to travel between villages.</p>
+      <p class="muted" style="margin-top:0">Walk along the North, East, West, or South Starlight paths—or click <strong>✨ Fast Travel</strong> on any visited realm to teleport instantly!</p>
       <div class="world-map-grid">${html}</div>
     `;
+
+    tabMap.querySelectorAll(".map-fast-travel-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dest = btn.dataset.travelZone;
+        closeCodexModal();
+        engine.fastTravelTo(dest);
+      });
+    });
   }
 
   // ================= VICTORY MODAL =================
@@ -1481,6 +1838,13 @@
       return;
     }
 
+    if (!shopModal.hidden) {
+      if (e.code === "Escape" || e.code === "KeyB") {
+        closeShopModal();
+      }
+      return;
+    }
+
     if (!codexModal.hidden) {
       const inCodexInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
       if (e.code === "Escape" || (!inCodexInput && (e.code === "KeyC" || e.code === "KeyM"))) {
@@ -1508,6 +1872,8 @@
       openCodexModal("quests");
     } else if (e.code === "KeyM") {
       openCodexModal("map");
+    } else if (e.code === "KeyB") {
+      openShopModal();
     }
   });
 
