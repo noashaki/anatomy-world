@@ -34,14 +34,15 @@
         "t.wwwww..l.ppp.l..wwwwwt",
         "t..www....ppppp....www.t",
         "t.........l...l........t",
-        "tttttttttttttttttttttttt"
+        "tttttttttttssstttttttttt"
       ],
       warps: [
         { x: 11, y: 0, w: 3, h: 1, targetZone: "osseon", targetX: 12, targetY: 13.8, dir: "up" },
         { x: 23, y: 7, w: 1, h: 2, targetZone: "cardia", targetX: 1.4, targetY: 7.5, dir: "right" },
         { x: 0, y: 7, w: 1, h: 2, targetZone: "synapse", targetX: 22.4, targetY: 7.5, dir: "left" },
-        { x: 4, y: 3, w: 1, h: 1, targetZone: "house_apothecary", targetX: 12, targetY: 11.4, dir: "up", isDoor: true, doorLabel: "Apothecary's Cottage" },
-        { x: 20, y: 3, w: 1, h: 1, targetZone: "house_archivist", targetX: 12, targetY: 11.4, dir: "up", isDoor: true, doorLabel: "Archivist's Library" }
+        { x: 11, y: 14.6, w: 3, h: 1.4, targetZone: "sanctuary", targetX: 12, targetY: 2.3, dir: "down", isSecretPortal: true, doorLabel: "Starlight Sanctuary" },
+        { x: 4, y: 3, w: 1, h: 1, targetZone: "house_apothecary", targetX: 12, targetY: 11.4, dir: "up", isDoor: true, doorLabel: "Apothecary & Pip's Shop" },
+        { x: 20, y: 3, w: 1, h: 1, targetZone: "house_archivist", targetX: 12, targetY: 11.4, dir: "up", isDoor: true, doorLabel: "Study & Trophy Hall" }
       ],
       signs: [
         { x: 10, y: 5, text: "NORTH: Osseon Ridge (Skeletal & Muscular Realms)" },
@@ -155,11 +156,47 @@
       ]
     },
 
+    // ================= SECRET SANCTUARY (UNLOCKS AT 50% MASTERY OR 2 SEALS) =================
+    sanctuary: {
+      id: "sanctuary",
+      name: "Starlight Sanctuary",
+      subtitle: "Hidden Celestial Garden of Mastered Knowledge",
+      theme: "sanctuary",
+      isSecret: true,
+      ambientTint: "rgba(18, 12, 36, 0.25)",
+      fogColor: "rgba(180, 210, 255, 0.14)",
+      groundPalette: { base: "#1d2240", alt: "#232a4f", path: "#586085", pathEdge: "#3e4568" },
+      map: [
+        "tttttttttttppptttttttttt",
+        "tt.f..g...lpppl...g..f.t",
+        "t..www.....ppp.....www.t",
+        "t.wwwww..pppsppp..wwwwwt",
+        "t..www..pppsssppp..www.t",
+        "t..f...ppssssssspp...f.t",
+        "t..g...ppsssossspp...g.t",
+        "t..l...ppssssssspp...l.t",
+        "t..f...ppssssssspp...f.t",
+        "t.......pppsssppp......t",
+        "t..tt..f.pppsppp.f..tt.t",
+        "t..f.....ppssspp.....f.t",
+        "t..g...l.psssssp.l...g.t",
+        "t..f......ppppp......f.t",
+        "tt...f..g.......g..f..tt",
+        "tttttttttttttttttttttttt"
+      ],
+      warps: [
+        { x: 11, y: 0, w: 3, h: 1, targetZone: "crossroads", targetX: 12, targetY: 13.4, dir: "up" }
+      ],
+      signs: [
+        { x: 9, y: 4, text: "Starlight Sanctuary: Only scholars who have illuminated half their Codex or claimed two Seals may walk among these glowing waters." }
+      ]
+    },
+
     // ================= ENTERABLE HOUSE INTERIORS =================
     house_apothecary: {
       id: "house_apothecary",
-      name: "Apothecary's Cottage",
-      subtitle: "Soren's Herbal & Anatomy Study",
+      name: "Apothecary & Pip's Boutique",
+      subtitle: "Soren's Study & Cosmetic Companion Shop",
       isInterior: true,
       parentZone: "crossroads",
       map: [
@@ -191,9 +228,10 @@
 
     house_archivist: {
       id: "house_archivist",
-      name: "Archivist's Library",
-      subtitle: "Mael's Endless Study Sanctuary",
+      name: "Study & Trophy Hall",
+      subtitle: "Endless Lectern, Lightning Trial & Your Trophies",
       isInterior: true,
+      isTrophyHall: true,
       parentZone: "crossroads",
       map: [
         "########################",
@@ -598,6 +636,29 @@
       }
     ],
 
+    // ================= SECRET SANCTUARY NPC =================
+    sanctuary: [
+      {
+        id: "npc_starlight_oracle",
+        name: "Oracle Celestia",
+        title: "Keeper of the Starlight Sanctuary",
+        zone: "sanctuary",
+        x: 12,
+        y: 8.6,
+        role: "lectern",
+        questId: null,
+        preferredSystems: ["general"],
+        questionCount: 0,
+        colors: { cloak: "#3f2e75", trim: "#ffe58a", skin: "#f0d9c5", hood: "#271b52" },
+        greeting:
+          "Welcome to the Starlight Sanctuary, radiant scholar! Ready for an advanced starlight study batch?",
+        rewardText:
+          "Your mastery shines brighter than the constellations!",
+        afterDone:
+          "Return beneath the starlight whenever you wish to sharpen your Codex."
+      }
+    ],
+
     // ================= INDOOR COTTAGE NPCS & STUDY LECTERNS =================
     house_apothecary: [
       {
@@ -605,7 +666,7 @@
         name: "Alchemist's Study Tome",
         title: "Glowing Indoor Ledger",
         zone: "house_apothecary",
-        x: 12,
+        x: 9.5,
         y: 6.8,
         role: "relic",
         questId: null,
@@ -618,6 +679,23 @@
           "A golden vial shimmers beside the hearth—you gained +1 Hint Elixir!",
         afterDone:
           "Soren's ledger rests peacefully open on the rug, its diagrams freshly annotated."
+      },
+      {
+        id: "npc_shopkeeper_pip",
+        name: "Merchant Pip",
+        title: "Cloaks, Hats, Pets & Trophy Shop",
+        zone: "house_apothecary",
+        x: 14.5,
+        y: 6.8,
+        role: "shop",
+        questId: null,
+        preferredSystems: ["general"],
+        questionCount: 0,
+        colors: { cloak: "#944278", trim: "#ffd970", skin: "#ebd0b5", hood: "#6e2c58" },
+        greeting:
+          "Step right up! Trade the Gold Coins you earn from mastering flashcards for new cloaks, hats, floating pet companions, and Trophy Hall upgrades!",
+        afterDone:
+          "Looking sharp, scholar! Come back whenever you have more coins to spend."
       }
     ],
 
@@ -627,7 +705,7 @@
         name: "Endless Study Lectern",
         title: "Unlimited Deck & Anki Practice",
         zone: "house_archivist",
-        x: 12,
+        x: 9.5,
         y: 6.8,
         role: "lectern",
         questId: null,
@@ -640,6 +718,25 @@
           "Excellent study session! Return to the Lectern anytime to keep practicing.",
         afterDone:
           "The Lectern hums softly, ready whenever you want another round of flashcards!"
+      },
+      {
+        id: "npc_lightning_podium",
+        name: "Lightning Trial Podium",
+        title: "60-Second Speed Study Challenge",
+        zone: "house_archivist",
+        x: 14.5,
+        y: 6.8,
+        role: "lightning",
+        questId: null,
+        preferredSystems: ["general"],
+        questionCount: 0,
+        colors: { cloak: "#7a4d12", trim: "#ffdd57", skin: "#ffdd57", hood: "#523208" },
+        greeting:
+          "Crackling golden sparks dance over the Lightning Podium! Race a 60-second clock to master as many cards as you can and beat your high score.",
+        rewardText:
+          "Electric speed! Your high score is etched into the Trophy Hall.",
+        afterDone:
+          "Touch the podium anytime for another 60-second Lightning Trial!"
       }
     ],
 
@@ -908,6 +1005,72 @@
     }
   };
 
+  // ================= HIDDEN TREASURE CHESTS =================
+  const CHESTS_BY_ZONE = {
+    crossroads: [
+      { id: "chest_crossroads_sw", x: 2.5, y: 14.5, coins: 35, hints: 1, label: "Mossy Meadow Chest" },
+      { id: "chest_crossroads_ne", x: 21.5, y: 5.5, coins: 35, hints: 0, label: "Lantern Glade Chest" }
+    ],
+    osseon: [
+      { id: "chest_osseon_nw", x: 2.5, y: 9.5, coins: 40, hints: 1, label: "Pale Arch Chest" }
+    ],
+    cardia: [
+      { id: "chest_cardia_se", x: 21.5, y: 13.5, coins: 40, hints: 1, label: "Harbor Tide Chest" }
+    ],
+    synapse: [
+      { id: "chest_synapse_sw", x: 3.5, y: 13.5, coins: 45, hints: 1, label: "Bioluminescent Chest" }
+    ],
+    house_osseon_west: [
+      { id: "chest_house_mason", x: 16.5, y: 8.5, coins: 40, hints: 0, label: "Mason's Strongbox" }
+    ],
+    house_cardia_north: [
+      { id: "chest_house_chart", x: 8.5, y: 8.5, coins: 40, hints: 0, label: "Captain's Sea Chest" }
+    ],
+    sanctuary: [
+      { id: "chest_sanctuary_legend", x: 12.0, y: 11.5, coins: 100, hints: 2, label: "Starlight Grand Chest", legendary: true }
+    ]
+  };
+
+  // ================= COSMETIC, PET & TROPHY HALL SHOP CATALOG =================
+  const SHOP_ITEMS = {
+    cloaks: [
+      { id: "emerald", name: "Emerald Traveler", cost: 0, cloak: "#266e53", hood: "#1c543f", trim: "#e6b85c", icon: "🧥" },
+      { id: "violet", name: "Royal Violet", cost: 40, cloak: "#6d44b8", hood: "#4c2b8a", trim: "#f2c9ff", icon: "🟣" },
+      { id: "bubblegum", name: "Bubblegum Rose", cost: 50, cloak: "#e85ca9", hood: "#bf3984", trim: "#fff0b3", icon: "🌸" },
+      { id: "ocean", name: "Ocean Cobalt", cost: 50, cloak: "#2f68d6", hood: "#1f489e", trim: "#9ef2ff", icon: "🌊" },
+      { id: "suncloak", name: "Golden Suncloak", cost: 80, cloak: "#d49a2a", hood: "#9c6c14", trim: "#fff5c0", icon: "☀️" },
+      { id: "starlight", name: "Midnight Starlight", cost: 100, cloak: "#232a5c", hood: "#14193d", trim: "#67f5ff", icon: "✨" }
+    ],
+    hats: [
+      { id: "hood", name: "Traveler's Hood", cost: 0, icon: "🧢", desc: "Classic explorer hood" },
+      { id: "beret", name: "Scholar's Beret", cost: 45, icon: "🎓", desc: "Velvet anatomical academy cap" },
+      { id: "flowers", name: "Flower Crown", cost: 60, icon: "🌼", desc: "Woven meadow blossoms" },
+      { id: "wizard", name: "Arcane Wizard Hat", cost: 75, icon: "🧙", desc: "Pointed starlit brim" },
+      { id: "laurel", name: "Golden Laurel Crown", cost: 120, icon: "👑", desc: "Radiant wreath of mastery" }
+    ],
+    pets: [
+      { id: "none", name: "No Companion", cost: 0, icon: "—", desc: "Explore solo" },
+      { id: "firefly", name: "Forest Firefly", cost: 60, icon: "🪲", desc: "Warm glowing firefly that flutters behind you" },
+      { id: "cloud", name: "Bubblegum Sprite", cost: 75, icon: "☁️", desc: "Rosy cotton-candy cloud with sparkle eyes" },
+      { id: "jellyfish", name: "Mini Jellyfish", cost: 75, icon: "🪼", desc: "Translucent pastel jellyfish drifting along" },
+      { id: "owl", name: "Starlight Owl", cost: 110, icon: "🦉", desc: "Tiny golden-eyed owl gliding over your shoulder" }
+    ],
+    decor: [
+      { id: "skeleton_stand", name: "Skeleton Display", cost: 65, icon: "🦴", desc: "Articulated skeleton model in your Trophy Hall" },
+      { id: "heart_orrery", name: "Heart Orrery", cost: 85, icon: "❤️", desc: "Glowing spinning circulatory model in your Trophy Hall" },
+      { id: "golden_telescope", name: "Starlight Telescope", cost: 95, icon: "🔭", desc: "Brass observatory scope in your Trophy Hall" },
+      { id: "starlit_hearth", name: "Starlit Hearth", cost: 110, icon: "🔥", desc: "Enchanted turquoise flames in your Trophy Hall fireplace" }
+    ]
+  };
+
+  const FAST_TRAVEL_SPAWNS = {
+    crossroads: { x: 12, y: 11.4, dir: "up" },
+    osseon: { x: 12, y: 12.2, dir: "up" },
+    cardia: { x: 3.5, y: 7.5, dir: "right" },
+    synapse: { x: 19.5, y: 7.5, dir: "left" },
+    sanctuary: { x: 12, y: 2.6, dir: "down" }
+  };
+
   window.AnatomyWorld.WorldData = {
     TILE_SIZE,
     MAP_COLS,
@@ -915,6 +1078,9 @@
     SOLID_TILES,
     ZONES,
     NPCS_BY_ZONE,
+    CHESTS_BY_ZONE,
+    SHOP_ITEMS,
+    FAST_TRAVEL_SPAWNS,
     QUEST_DEFS,
     MAP_THEMES
   };

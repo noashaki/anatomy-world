@@ -11,7 +11,20 @@
         this.muted = localStorage.getItem(MUTE_STORAGE_KEY) === "1";
       } catch (_) {}
       this.ambientNodes = null;
+      this.melodyTimer = null;
+      this.melodyStep = 0;
+      this.currentTheme = "forest";
       this.started = false;
+    }
+
+    setTheme(themeId) {
+      const next = themeId || "forest";
+      if (this.currentTheme === next) return;
+      this.currentTheme = next;
+      if (this.ctx && !this.muted && this.ambientNodes) {
+        this.stopAmbient();
+        this.startAmbient();
+      }
     }
 
     init() {
@@ -56,17 +69,25 @@
         master.gain.setValueAtTime(0.001, now);
         master.gain.exponentialRampToValueAtTime(0.032, now + 2.0);
 
+        const baseFreqs = {
+          forest: [110, 164.81, 340],
+          bubblegum: [130.81, 196.0, 520],
+          ocean: [98.0, 146.83, 280],
+          sanctuary: [146.83, 220.0, 480]
+        };
+        const [f1, f2, cutoff] = baseFreqs[this.currentTheme] || baseFreqs.forest;
+
         const filter = this.ctx.createBiquadFilter();
         filter.type = "lowpass";
-        filter.frequency.setValueAtTime(340, now);
+        filter.frequency.setValueAtTime(cutoff, now);
 
         const osc1 = this.ctx.createOscillator();
         osc1.type = "sine";
-        osc1.frequency.setValueAtTime(110, now); // A2
+        osc1.frequency.setValueAtTime(f1, now);
 
         const osc2 = this.ctx.createOscillator();
-        osc2.type = "triangle";
-        osc2.frequency.setValueAtTime(164.81, now); // E3
+        osc2.type = this.currentTheme === "ocean" ? "sine" : "triangle";
+        osc2.frequency.setValueAtTime(f2, now);
 
         const lfo = this.ctx.createOscillator();
         const lfoGain = this.ctx.createGain();
@@ -85,12 +106,36 @@
         lfo.start(now);
 
         this.ambientNodes = { master, osc1, osc2, lfo };
+        this.startMelodyLoop();
       } catch (e) {
         this.ambientNodes = null;
       }
     }
 
+    startMelodyLoop() {
+      if (this.melodyTimer) clearInterval(this.melodyTimer);
+      const scales = {
+        forest: [329.63, 392.0, 440.0, 523.25, 587.33, 659.25],
+        bubblegum: [523.25, 659.25, 783.99, 880.0, 1046.5, 987.77],
+        ocean: [293.66, 349.23, 440.0, 523.25, 587.33, 440.0],
+        sanctuary: [440.0, 554.37, 659.25, 880.0, 987.77, 1174.66]
+      };
+      this.melodyTimer = setInterval(() => {
+        if (!this.ctx || this.muted || this.ctx.state !== "running") return;
+        const scale = scales[this.currentTheme] || scales.forest;
+        const note = scale[(this.melodyStep * 2 + (this.melodyStep % 3)) % scale.length];
+        this.melodyStep++;
+        const wave = this.currentTheme === "bubblegum" ? "sine" : this.currentTheme === "ocean" ? "sine" : "triangle";
+        const vol = this.currentTheme === "bubblegum" ? 0.022 : 0.026;
+        this.playTone(note, 0.55, wave, vol, 0);
+      }, 2100);
+    }
+
     stopAmbient() {
+      if (this.melodyTimer) {
+        clearInterval(this.melodyTimer);
+        this.melodyTimer = null;
+      }
       if (!this.ambientNodes || !this.ctx) return;
       try {
         const now = this.ctx.currentTime;
@@ -168,6 +213,33 @@
     playZoneTransition() {
       this.playTone(293.66, 0.24, "sine", 0.045, 0);
       this.playTone(349.23, 0.32, "sine", 0.04, 0.1);
+    }
+
+    playCoin() {
+      this.playTone(987.77, 0.09, "sine", 0.065, 0);
+      this.playTone(1318.51, 0.2, "triangle", 0.07, 0.065);
+    }
+
+    playChestOpen() {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+      notes.forEach((n, idx) => {
+        this.playTone(n, 0.24, "triangle", 0.075, idx * 0.075);
+      });
+    }
+
+    playShieldCrack() {
+      this.playTone(330, 0.12, "sawtooth", 0.045, 0);
+      this.playTone(659.25, 0.22, "triangle", 0.08, 0.05);
+      this.playTone(987.77, 0.28, "sine", 0.075, 0.12);
+    }
+
+    playStreakUp() {
+      this.playTone(587.33, 0.14, "triangle", 0.065, 0);
+      this.playTone(880.0, 0.22, "sine", 0.075, 0.07);
+    }
+
+    playTick() {
+      this.playTone(820, 0.05, "triangle", 0.04, 0);
     }
   }
 
