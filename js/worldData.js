@@ -186,11 +186,11 @@
         questionCount: 2,
         colors: { cloak: "#2c6b5a", trim: "#a8e0c5", skin: "#d9b796", hood: "#1f4f42" },
         greeting:
-          "The fog leaves our villagers weary and confused. Help me verify two entries from my anatomy ledger, and I'll brew Hint Elixirs and restore your Vitality Hearts.",
+          "The fog leaves our villagers weary and confused. Help me verify two entries from my anatomy ledger, and I'll brew fresh Hint Elixirs for your journey.",
         rewardText:
-          "Splendid work! Your Vitality Hearts are fully restored, and you gained +2 Hint Elixirs for the shrines ahead.",
+          "Splendid work! You gained +2 Hint Elixirs to help with the shrines ahead.",
         afterDone:
-          "Rest a moment by my lantern—your Vitality Hearts have been restored to full strength. Return anytime you grow weary!"
+          "Stop by anytime you run low on Hint Elixirs—I'll always top up your Lantern Hints for the road ahead!"
       },
       {
         id: "npc_archivist_mael",
@@ -246,7 +246,7 @@
         greeting:
           "Bones alone cannot move without tension and leverage. Decipher these two tablets of bone and muscle with me.",
         rewardText:
-          "The tablets glow with forgotten ink! You feel steadier (+1 Vitality Heart restored & +1 Hint).",
+          "The tablets glow with forgotten ink! You gained +1 Hint Elixir for your Codex journey.",
         afterDone:
           "Your Codex notes match the carvings of Osseon Ridge word for word."
       },
@@ -308,7 +308,7 @@
         greeting:
           "Flow means nothing without the breath that fills it. Help me test two passages on oxygen and circulation.",
         rewardText:
-          "Clear lungs and steady rhythm! Your Vitality Hearts are mended and you received +1 Hint Elixir.",
+          "Clear lungs and steady rhythm! You received +1 Hint Elixir for the harbor shrine.",
         afterDone:
           "Every boat in Cardia Harbor breathes easier now."
       },
@@ -370,7 +370,7 @@
         greeting:
           "Faint cyan glyphs stir beneath your lantern glow, echoing passages from your own study notes...",
         rewardText:
-          "The Runestone hums with ancient memory! Your Vitality Hearts are restored and you gained +1 Hint Elixir.",
+          "The Runestone hums with ancient memory! You gained +1 Hint Elixir.",
         afterDone:
           "The Runestone shines softly in peace, its inscription forever recorded in your Codex."
       },
@@ -412,7 +412,7 @@
       title: "Elixir of Clarity",
       type: "Side Quest",
       zone: "Crossroads Haven",
-      description: "Assist Apothecary Soren with two anatomy entries to earn Hint Elixirs and healing."
+      description: "Assist Apothecary Soren with two anatomy entries to earn Hint Elixirs."
     },
     {
       id: "quest_osseon_arch",

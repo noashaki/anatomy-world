@@ -965,17 +965,6 @@ button, input, select, textarea {
   flex-wrap: wrap;
 }
 
-.hud-hearts {
-  display: flex;
-  gap: 3px;
-  font-size: 1.05rem;
-}
-
-.heart-empty {
-  opacity: 0.28;
-  filter: grayscale(1);
-}
-
 .hud-seals {
   display: flex;
   gap: 5px;
