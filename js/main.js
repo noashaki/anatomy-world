@@ -28,6 +28,8 @@
   const btnClearManual = document.getElementById("btn-clear-manual");
   const btnPlayBuiltin = document.getElementById("btn-play-builtin");
   const btnContinueSave = document.getElementById("btn-continue-save");
+  const selectedMapPill = document.getElementById("selected-map-pill");
+  const mapBannerCards = Array.from(document.querySelectorAll(".map-banner-card"));
 
   // DOM Elements — HUD
   const canvas = document.getElementById("game-canvas");
@@ -40,6 +42,7 @@
   const hudMasteryFill = document.getElementById("hud-mastery-fill");
   const hudMasteryText = document.getElementById("hud-mastery-text");
   const hudObjective = document.getElementById("hud-objective");
+  const hudThemeSelect = document.getElementById("hud-theme-select");
   const btnOpenCodex = document.getElementById("btn-open-codex");
   const btnOpenMap = document.getElementById("btn-open-map");
   const btnMute = document.getElementById("btn-mute");
@@ -104,10 +107,54 @@
 
   // State
   const CUSTOM_Q_STORAGE_KEY = "anatomy_world_custom_questions_v1";
+  const MAP_THEME_STORAGE_KEY = "anatomy_world_map_theme_v1";
   let manualQuestions = loadManualQuestionsFromStorage();
+  let selectedMapTheme = loadMapThemeFromStorage();
   let manualQuestionType = "flashcard";
   let pendingManualImage = null;
   let activeEncounter = null;
+
+  function loadMapThemeFromStorage() {
+    try {
+      const saved = localStorage.getItem(MAP_THEME_STORAGE_KEY);
+      if (saved && AW.WorldData && AW.WorldData.MAP_THEMES && AW.WorldData.MAP_THEMES[saved]) {
+        return saved;
+      }
+    } catch (_) {}
+    return "forest";
+  }
+
+  function setSelectedMapTheme(themeId) {
+    if (!AW.WorldData.MAP_THEMES[themeId]) return;
+    selectedMapTheme = themeId;
+    try {
+      localStorage.setItem(MAP_THEME_STORAGE_KEY, themeId);
+    } catch (_) {}
+    const themeDef = AW.WorldData.MAP_THEMES[themeId];
+    selectedMapPill.textContent = themeDef.name;
+    mapBannerCards.forEach((card) => {
+      const isSelected = card.dataset.theme === themeId;
+      card.classList.toggle("active", isSelected);
+      card.setAttribute("aria-checked", isSelected ? "true" : "false");
+      const badge = card.querySelector(".map-banner-check");
+      if (badge) badge.textContent = isSelected ? "✓ Selected" : "Select";
+    });
+    hudThemeSelect.value = themeId;
+  }
+
+  mapBannerCards.forEach((card) => {
+    card.addEventListener("click", () => setSelectedMapTheme(card.dataset.theme));
+  });
+  setSelectedMapTheme(selectedMapTheme);
+
+  hudThemeSelect.addEventListener("change", () => {
+    const nextTheme = hudThemeSelect.value;
+    setSelectedMapTheme(nextTheme);
+    if (engine.state) {
+      engine.setMapTheme(nextTheme);
+    }
+    hudThemeSelect.blur();
+  });
 
   function loadManualQuestionsFromStorage() {
     try {
@@ -294,7 +341,7 @@
     engine.sound.init();
     setupScreen.hidden = true;
     gameScreen.hidden = false;
-    engine.startNewGame(deck);
+    engine.startNewGame(deck, selectedMapTheme);
   }
 
   // ================= HUD RENDERING =================
@@ -320,9 +367,12 @@
     // Hints
     hudHintsCount.textContent = String(state.hints);
 
-    // Zone
+    // Zone & active map theme
     const zoneDef = AW.WorldData.ZONES[state.zone];
     hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
+    if (state.mapTheme && hudThemeSelect.value !== state.mapTheme) {
+      setSelectedMapTheme(state.mapTheme);
+    }
 
     // Mastery
     const stats = engine.getMasteryStats();
