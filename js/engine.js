@@ -27,6 +27,7 @@
       this.lastTime = 0;
       this.elapsed = 0;
       this.stepSoundCooldown = 0;
+      this.warpCooldown = 0;
       this.zoneFade = 0;
       this.bannerText = null;
       this.bannerTimer = 0;
@@ -128,6 +129,9 @@
 
     startNewGame(deck, mapTheme = "forest") {
       this.state = this.createFreshState(deck, mapTheme);
+      this.keys = {};
+      this.touchDir = { x: 0, y: 0 };
+      this.warpCooldown = 0;
       this.saveProgress();
       this.running = true;
       this.paused = false;
@@ -143,11 +147,20 @@
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.player || !parsed.questionMap || !parsed.zone) return false;
-        if (!parsed.mapTheme) parsed.mapTheme = "forest";
+        const WD = window.AnatomyWorld.WorldData;
+        if (!WD.ZONES[parsed.zone]) {
+          parsed.zone = "crossroads";
+          parsed.player.x = 12 * this.tileSize;
+          parsed.player.y = 11.4 * this.tileSize;
+        }
+        if (!parsed.mapTheme || !WD.MAP_THEMES[parsed.mapTheme]) parsed.mapTheme = "forest";
         this.state = parsed;
+        this.keys = {};
+        this.touchDir = { x: 0, y: 0 };
+        this.warpCooldown = 0;
         this.running = true;
         this.paused = false;
-        const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
+        const zoneDef = WD.ZONES[this.state.zone];
         const theme = this.getTheme();
         if (zoneDef) this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
         this.startLoop();
@@ -513,6 +526,7 @@
       this.state.player.x = w.targetX * this.tileSize;
       this.state.player.y = w.targetY * this.tileSize;
       this.state.player.dir = w.dir || this.state.player.dir;
+      this.warpCooldown = 0.25;
       if (!this.state.visitedZones.includes(w.targetZone)) {
         this.state.visitedZones.push(w.targetZone);
       }
@@ -527,6 +541,7 @@
     }
 
     checkWarps() {
+      if (this.warpCooldown > 0) return;
       const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
       const col = this.state.player.x / this.tileSize;
       const row = this.state.player.y / this.tileSize;
@@ -541,6 +556,7 @@
 
     update(dt) {
       this.elapsed += dt;
+      if (this.warpCooldown > 0) this.warpCooldown = Math.max(0, this.warpCooldown - dt);
       if (this.zoneFade > 0) this.zoneFade = Math.max(0, this.zoneFade - dt * 2.4);
       if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
 
@@ -677,20 +693,32 @@
         }
       }
 
-      // 2. Draw Signpost markers (subtle wooden posts on walkable edges)
+      // 2. Draw Signpost markers (outdoors) or subtle glowing study-note sparkles (indoors)
       for (const sign of zoneDef.signs || []) {
         const sx = sign.x * ts + ts / 2;
         const sy = sign.y * ts + ts / 2;
-        ctx.fillStyle = "#5c422c";
-        ctx.fillRect(sx - 3, sy - 2, 6, 14);
-        ctx.fillStyle = "#8a6642";
-        ctx.fillRect(sx - 11, sy - 11, 22, 11);
-        ctx.strokeStyle = "#2b1d12";
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(sx - 11, sy - 11, 22, 11);
-        ctx.fillStyle = "#f2e4c8";
-        ctx.fillRect(sx - 7, sy - 8, 14, 2);
-        ctx.fillRect(sx - 5, sy - 4, 10, 2);
+        if (zoneDef.isInterior) {
+          const pulse = 0.55 + Math.sin(this.elapsed * 3.5 + sx) * 0.3;
+          ctx.save();
+          ctx.globalAlpha = pulse;
+          ctx.fillStyle = "#ffe58a";
+          ctx.beginPath();
+          ctx.arc(sx, sy - 2, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+          lightSources.push({ x: sx, y: sy, r: 42, color: "rgba(255, 224, 130, 0.28)" });
+        } else {
+          ctx.fillStyle = "#5c422c";
+          ctx.fillRect(sx - 3, sy - 2, 6, 14);
+          ctx.fillStyle = "#8a6642";
+          ctx.fillRect(sx - 11, sy - 11, 22, 11);
+          ctx.strokeStyle = "#2b1d12";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(sx - 11, sy - 11, 22, 11);
+          ctx.fillStyle = "#f2e4c8";
+          ctx.fillRect(sx - 7, sy - 8, 14, 2);
+          ctx.fillRect(sx - 5, sy - 4, 10, 2);
+        }
       }
 
       // 3. Draw Pointed-Roof Cottages (reference-style), NPCs & Player sorted by Y
@@ -754,7 +782,7 @@
       if (this.nearbyTarget && !this.paused) {
         const tx = this.nearbyTarget.x;
         const ty = this.nearbyTarget.y - 34;
-        let label = "[E] Read Sign";
+        let label = zoneDef.isInterior ? "[E] Inspect Notes" : "[E] Read Sign";
         if (this.nearbyTarget.type === "npc") {
           label = `[E] ${this.nearbyTarget.data.name}`;
         } else if (this.nearbyTarget.type === "door") {
