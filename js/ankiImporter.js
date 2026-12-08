@@ -1,10 +1,63 @@
 (function () {
   window.AnatomyWorld = window.AnatomyWorld || {};
 
-  // In-memory store for lazy-extracted Anki media (keeps RAM & localStorage tiny even for 300MB+ .colpkg files)
+  // In-memory store + IndexedDB persistence for Anki media (survives page reload without hitting localStorage limits!)
   const mediaResolvers = new Map();
   const mediaUrlCache = new Map();
-  let sessionCounter = 0;
+  const IDB_NAME = "AnatomyWorldAnkiMedia";
+  const IDB_STORE = "mediaBlobs";
+  let idbPromise = null;
+
+  function openMediaDb() {
+    if (typeof indexedDB === "undefined") return Promise.resolve(null);
+    if (idbPromise) return idbPromise;
+    idbPromise = new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+    return idbPromise;
+  }
+
+  async function idbGetBlob(key) {
+    const db = await openMediaDb();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch (_) {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbPutBlob(key, blob) {
+    const db = await openMediaDb();
+    if (!db || !blob) return;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(blob, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      } catch (_) {
+        resolve();
+      }
+    });
+  }
 
   // ================= SCRIPT LOADERS (LAZY CDN) =================
   let fzstdPromise = null;
@@ -650,8 +703,8 @@
     return modelMap;
   }
 
-  function makeMediaId(sessionId, entryKey) {
-    return `anki-media-${sessionId}-${entryKey}`;
+  function makeMediaId(pkgFingerprint, entryKey) {
+    return `anki-m-${pkgFingerprint}-${entryKey}`;
   }
 
   function registerLazyMedia(mediaId, zip, entryKey, originalName) {
@@ -663,7 +716,9 @@
       const bytes = await maybeDecompressZstd(rawEntry);
       const mime = detectImageMimeFromBytes(bytes, originalName);
       if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function" && typeof Blob !== "undefined") {
-        const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+        const blob = new Blob([bytes], { type: mime });
+        idbPutBlob(mediaId, blob).catch(() => {});
+        const url = URL.createObjectURL(blob);
         mediaUrlCache.set(mediaId, url);
         return url;
       }
@@ -684,11 +739,43 @@
     if (!mediaId) return null;
     if (mediaUrlCache.has(mediaId)) return mediaUrlCache.get(mediaId);
     const loader = mediaResolvers.get(mediaId);
-    if (!loader) return null;
+    if (loader) {
+      try {
+        const url = await loader();
+        if (url) return url;
+      } catch (_) {}
+    }
+    // Fallback to IndexedDB so diagrams survive browser refreshes!
     try {
-      return await loader();
-    } catch (_) {
-      return null;
+      const storedBlob = await idbGetBlob(mediaId);
+      if (storedBlob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(storedBlob);
+        mediaUrlCache.set(mediaId, url);
+        return url;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  // Persist referenced media blobs for imported cards into IndexedDB in the background
+  async function cacheCardsMediaToIdb(cards) {
+    if (!Array.isArray(cards) || typeof indexedDB === "undefined") return;
+    const ids = new Set();
+    for (const c of cards) {
+      if (c && c.ankiMediaId) ids.add(c.ankiMediaId);
+      if (c && Array.isArray(c.ankiAnswerMediaIds)) {
+        for (const id of c.ankiAnswerMediaIds) {
+          if (id) ids.add(id);
+        }
+      }
+    }
+    for (const mId of ids) {
+      try {
+        const existing = await idbGetBlob(mId);
+        if (!existing && mediaResolvers.has(mId)) {
+          await resolveMediaUrl(mId);
+        }
+      } catch (_) {}
     }
   }
 
@@ -1127,8 +1214,8 @@
     const db = new SQL.Database(dbBytes);
     let result;
     try {
-      const sessionId = ++sessionCounter;
-      result = buildCardsFromSqliteDb(db, zip, mediaMap, sessionId);
+      const pkgFingerprint = hashString(`${name}:${file.size || 0}`);
+      result = buildCardsFromSqliteDb(db, zip, mediaMap, pkgFingerprint);
     } finally {
       db.close();
     }
@@ -1145,8 +1232,8 @@
     };
   }
 
-  // Render Image Occlusion shapes into an SVG element positioned over the diagram image
-  function renderOcclusionSvg(svgEl, occlusion, revealed) {
+  // Render Image Occlusion shapes into an SVG element positioned over the diagram image (aspect-ratio accurate!)
+  function renderOcclusionSvg(svgEl, occlusion, revealed, imgW, imgH) {
     if (!svgEl) return;
     while (svgEl.firstChild) svgEl.removeChild(svgEl.firstChild);
     if (!occlusion || !Array.isArray(occlusion.shapes) || occlusion.shapes.length === 0) {
@@ -1155,7 +1242,10 @@
     }
     svgEl.hidden = false;
     const NS = "http://www.w3.org/2000/svg";
-    svgEl.setAttribute("viewBox", "0 0 1000 1000");
+    const W = Number.isFinite(imgW) && imgW > 0 ? imgW : 1000;
+    const H = Number.isFinite(imgH) && imgH > 0 ? imgH : 1000;
+    const unit = Math.min(W, H) / 1000;
+    svgEl.setAttribute("viewBox", `0 0 ${W} ${H}`);
     svgEl.setAttribute("preserveAspectRatio", "none");
 
     const targetCloze = occlusion.targetCloze;
@@ -1166,18 +1256,18 @@
 
       if (s.type === "text") {
         const lines = String(s.text || "").split(/\r?\n/);
-        const fontSize = Math.max(18, Math.round((s.fs || 0.045) * (s.scale || 1) * 1000));
+        const fontSize = Math.max(14 * unit, Math.round((s.fs || 0.045) * (s.scale || 1) * H));
         const g = document.createElementNS(NS, "g");
         lines.forEach((line, idx) => {
           const t = document.createElementNS(NS, "text");
-          t.setAttribute("x", String(Math.round(s.left * 1000)));
-          t.setAttribute("y", String(Math.round(s.top * 1000 + (idx + 0.85) * fontSize * 1.15)));
+          t.setAttribute("x", String(Math.round(s.left * W)));
+          t.setAttribute("y", String(Math.round(s.top * H + (idx + 0.85) * fontSize * 1.15)));
           t.setAttribute("font-size", String(fontSize));
           t.setAttribute("font-weight", "800");
           t.setAttribute("font-family", "system-ui, sans-serif");
           t.setAttribute("fill", "#ffe199");
           t.setAttribute("stroke", "#0b111b");
-          t.setAttribute("stroke-width", "4");
+          t.setAttribute("stroke-width", String(Math.max(2, 4 * unit)));
           t.setAttribute("paint-order", "stroke");
           t.textContent = line;
           g.appendChild(t);
@@ -1194,57 +1284,60 @@
         if (revealed) {
           fill = "rgba(79, 209, 155, 0.14)";
           stroke = "#4fd19b";
-          strokeWidth = "5";
-          dashArray = "12 6";
+          strokeWidth = String(Math.max(2.5, 5 * unit));
+          dashArray = `${12 * unit} ${6 * unit}`;
         } else {
           fill = "#e8634a";
           stroke = "#ffe199";
-          strokeWidth = "5";
+          strokeWidth = String(Math.max(2.5, 5 * unit));
           dashArray = "";
         }
       } else {
-        // Other masks stay subtly covered (Hide All, Guess One) before reveal, and soften after reveal
+        // Other masks stay covered (Hide All, Guess One) before reveal, and soften after reveal
         fill = revealed ? "rgba(78, 102, 132, 0.25)" : "#6882a3";
         stroke = revealed ? "rgba(180, 206, 232, 0.45)" : "#26364a";
-        strokeWidth = "3";
+        strokeWidth = String(Math.max(1.8, 3 * unit));
         dashArray = "";
       }
 
       let el = null;
       let cx = 0;
       let cy = 0;
+      let qFontSize = Math.max(16 * unit, 32 * unit);
 
       if (s.type === "rect") {
-        const x = s.left * 1000;
-        const y = s.top * 1000;
-        const w = s.width * 1000;
-        const h = s.height * 1000;
+        const x = s.left * W;
+        const y = s.top * H;
+        const w = s.width * W;
+        const h = s.height * H;
         el = document.createElementNS(NS, "rect");
         el.setAttribute("x", String(x));
         el.setAttribute("y", String(y));
         el.setAttribute("width", String(w));
         el.setAttribute("height", String(h));
-        el.setAttribute("rx", "6");
+        el.setAttribute("rx", String(Math.min(6 * unit, w * 0.25, h * 0.25)));
         if (s.angle) {
           el.setAttribute("transform", `rotate(${s.angle} ${x} ${y})`);
         }
         cx = x + w / 2;
         cy = y + h / 2;
+        qFontSize = Math.max(12 * unit, Math.min(36 * unit, Math.min(w, h) * 0.65));
       } else if (s.type === "ellipse") {
-        const rx = s.rx * 1000;
-        const ry = s.ry * 1000;
-        cx = (s.left + s.rx) * 1000;
-        cy = (s.top + s.ry) * 1000;
+        const rx = s.rx * W;
+        const ry = s.ry * H;
+        cx = (s.left + s.rx) * W;
+        cy = (s.top + s.ry) * H;
         el = document.createElementNS(NS, "ellipse");
         el.setAttribute("cx", String(cx));
         el.setAttribute("cy", String(cy));
         el.setAttribute("rx", String(rx));
         el.setAttribute("ry", String(ry));
+        qFontSize = Math.max(12 * unit, Math.min(36 * unit, Math.min(rx, ry) * 1.1));
       } else if (s.type === "polygon" && s.points && s.points.length >= 3) {
         el = document.createElementNS(NS, "polygon");
-        el.setAttribute("points", s.points.map(([px, py]) => `${px * 1000},${py * 1000}`).join(" "));
-        cx = (s.points.reduce((acc, p) => acc + p[0], 0) / s.points.length) * 1000;
-        cy = (s.points.reduce((acc, p) => acc + p[1], 0) / s.points.length) * 1000;
+        el.setAttribute("points", s.points.map(([px, py]) => `${px * W},${py * H}`).join(" "));
+        cx = (s.points.reduce((acc, p) => acc + p[0], 0) / s.points.length) * W;
+        cy = (s.points.reduce((acc, p) => acc + p[1], 0) / s.points.length) * H;
       }
 
       if (el) {
@@ -1261,7 +1354,7 @@
           qMark.setAttribute("y", String(cy));
           qMark.setAttribute("text-anchor", "middle");
           qMark.setAttribute("dominant-baseline", "central");
-          qMark.setAttribute("font-size", "34");
+          qMark.setAttribute("font-size", String(qFontSize));
           qMark.setAttribute("font-weight", "900");
           qMark.setAttribute("font-family", "system-ui, sans-serif");
           qMark.setAttribute("fill", "#fff7e0");
@@ -1279,6 +1372,7 @@
     parseImageOcclusionShapes,
     parseClozeCard,
     resolveMediaUrl,
+    cacheCardsMediaToIdb,
     renderOcclusionSvg,
     ZipSliceReader
   };
