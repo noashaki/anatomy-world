@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Anatomy World — The Veiled Corpus</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261209a" />
+  <link rel="stylesheet" href="css/styles.css?v=20261209b" />
 </head>
 <body>
   <!-- ================= START SCREEN: ARCHIVIST'S DESK ================= -->
@@ -343,7 +343,13 @@
           🏮 <span id="lantern-label">Locked</span>
         </button>
         <div class="hud-chip hud-hints" title="Hint Elixirs">
-          ✨ <span id="hud-hints-count">2</span> Hints
+          ✨ <span id="hud-hints-count">2</span>
+        </div>
+        <div class="hud-chip hud-coins" title="Gold Coins (spend at Pip's Shop!)">
+          🪙 <span id="hud-coins-count">0</span>
+        </div>
+        <div id="hud-streak-chip" class="hud-chip hud-streak" title="Study Streak Multiplier" hidden>
+          🔥 <span id="hud-streak-count">0</span>
         </div>
       </div>
 
@@ -361,6 +367,7 @@
           <option value="bubblegum">☁️ Bubblegum Sky</option>
           <option value="ocean">🌊 Water Ocean</option>
         </select>
+        <button id="btn-open-shop" type="button" class="hud-btn" title="Open Pip's Cosmetic & Pet Shop">🛍 Shop</button>
         <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 Codex</button>
         <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 Map</button>
         <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>
@@ -409,6 +416,7 @@
           <p id="enc-npc-title" class="enc-npc-title">Keeper of Crossroads Haven</p>
         </div>
         <div class="enc-header-right">
+          <span id="enc-timer-pill" class="pill pill-crimson" hidden>⚡ 60s</span>
           <span id="enc-progress-pill" class="pill pill-gold" hidden>Trial 1 / 3</span>
           <button id="btn-close-encounter" type="button" class="btn-icon-close" aria-label="Close dialogue">✕</button>
         </div>
@@ -424,6 +432,15 @@
 
       <!-- View B: Anatomy Question (Multiple Choice OR Flashcard Reveal + 1-10 Rating) -->
       <div id="enc-question-view" class="enc-body" hidden>
+        <div id="enc-boss-bar" class="boss-shield-bar" hidden>
+          <div class="boss-shield-head">
+            <span>🛡️ Guardian Arcane Shield</span>
+            <span id="enc-boss-hp-text">3 / 3</span>
+          </div>
+          <div class="boss-shield-track">
+            <div id="enc-boss-hp-fill" class="boss-shield-fill"></div>
+          </div>
+        </div>
         <div class="q-meta-row">
           <span id="q-system-pill" class="pill pill-cyan">Nervous System</span>
           <span id="q-type-pill" class="pill pill-muted">☑️ Multiple Choice</span>
@@ -531,6 +548,32 @@
     </div>
   </div>
 
+  <!-- ================= PIP'S COSMETIC, PET & TROPHY SHOP MODAL ================= -->
+  <div id="shop-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Merchant Pip's Boutique">
+    <div class="codex-card shop-card">
+      <div class="codex-header">
+        <div>
+          <h2>🛍 Merchant Pip's Boutique</h2>
+          <p id="shop-subtitle" class="muted">Spend Gold Coins earned from mastering cards &amp; chests!</p>
+        </div>
+        <div class="enc-header-right">
+          <span id="shop-coins-pill" class="pill pill-gold">🪙 0 Coins</span>
+          <button id="btn-close-shop" type="button" class="btn-icon-close" aria-label="Close Shop">✕</button>
+        </div>
+      </div>
+
+      <div class="codex-tabs" role="tablist">
+        <button type="button" class="shop-tab active" data-shop-cat="cloaks" role="tab">🧥 Cloaks</button>
+        <button type="button" class="shop-tab" data-shop-cat="hats" role="tab">👑 Hats</button>
+        <button type="button" class="shop-tab" data-shop-cat="pets" role="tab">🐾 Pets</button>
+        <button type="button" class="shop-tab" data-shop-cat="decor" role="tab">🏛 Trophy Hall</button>
+      </div>
+
+      <p id="shop-feedback" class="shop-feedback" hidden></p>
+      <div id="shop-items-grid" class="shop-items-grid"></div>
+    </div>
+  </div>
+
   <!-- ================= IMAGE ZOOM LIGHTBOX ================= -->
   <div id="image-lightbox" class="modal-backdrop lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="Zoomed Study Diagram">
     <div class="lightbox-card">
@@ -543,12 +586,12 @@
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261209a"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261209a"></script>
-  <script defer src="js/ankiImporter.js?v=20261209a"></script>
-  <script defer src="js/worldData.js?v=20261209a"></script>
-  <script defer src="js/audio.js?v=20261209a"></script>
-  <script defer src="js/engine.js?v=20261209a"></script>
-  <script defer src="js/main.js?v=20261209a"></script>
+  <script defer src="js/fallbackBank.js?v=20261209b"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261209b"></script>
+  <script defer src="js/ankiImporter.js?v=20261209b"></script>
+  <script defer src="js/worldData.js?v=20261209b"></script>
+  <script defer src="js/audio.js?v=20261209b"></script>
+  <script defer src="js/engine.js?v=20261209b"></script>
+  <script defer src="js/main.js?v=20261209b"></script>
 </body>
 </html>
