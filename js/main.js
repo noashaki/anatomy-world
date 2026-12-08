@@ -632,9 +632,15 @@
     hudStreakCount.textContent = mult > 1 ? `${streak} (${mult}x)` : String(streak);
     hudStreakChip.classList.toggle("hot", streak >= 5);
 
-    // Zone & active map theme
+    // Zone & active map theme (show live regional card progress when inside a realm or its cottages)
     const zoneDef = AW.WorldData.ZONES[state.zone];
-    hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
+    const activeRegion = engine.getRegionForZone(state.zone);
+    if (activeRegion && zoneDef) {
+      const rp = engine.getRegionProgress(activeRegion);
+      hudZoneName.textContent = `${zoneDef.name} • ${rp.mastered}/${rp.total}`;
+    } else {
+      hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
+    }
     if (state.mapTheme && hudThemeSelect.value !== state.mapTheme) {
       setSelectedMapTheme(state.mapTheme);
     }
@@ -643,7 +649,7 @@
     const stats = engine.getMasteryStats();
     const pct = stats.total > 0 ? Math.round((stats.mastered / stats.total) * 100) : 0;
     hudMasteryFill.style.width = `${pct}%`;
-    hudMasteryText.textContent = `${stats.mastered}/${stats.total} Mastered`;
+    hudMasteryText.textContent = `${stats.mastered}/${stats.total} (${pct}%)`;
 
     // Objective
     hudObjective.textContent = objectiveText;
@@ -839,7 +845,10 @@
   function openChestEncounter(chest) {
     if (!engine.state || !chest) return;
     engine.setPaused(true);
-    const qIds = getDeckCardPool(1);
+    const regionId = engine.getRegionForZone(engine.state.zone);
+    let qIds = engine.getNextUnmasteredCards(regionId, 1);
+    if (qIds.length === 0) qIds = engine.getNextUnmasteredCards(null, 1);
+    if (qIds.length === 0) qIds = getDeckCardPool(1);
     activeEncounter = {
       type: "questions",
       isChest: true,
@@ -950,13 +959,44 @@
       return;
     }
 
-    // Special Case 1: Elder Veyra Victory Celebration
-    if (npc.id === "npc_elder_veyra" && state.seals.length >= 3 && !state.victoryTriggered) {
-      activeEncounter = { type: "victory_elder", npc };
+    // Special Case 1: Elder Veyra (Lantern Intro → Full-Deck Progress Guide → 100% Mastery Victory)
+    if (npc.id === "npc_elder_veyra") {
+      if (!state.hasLantern) {
+        let qIds = engine.getNextUnmasteredCards(null, 1);
+        if (qIds.length === 0) qIds = state.npcAssignments[npc.id] || getDeckCardPool(1);
+        activeEncounter = {
+          type: "questions",
+          npc,
+          questionIds: qIds,
+          currentIndex: 0,
+          correctCount: 0,
+          isReview: false
+        };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = npc.greeting;
+        btnEncContinue.textContent = "Accept Riddle";
+        return;
+      }
+      if (engine.isVictoryReady() && !state.victoryTriggered) {
+        activeEncounter = { type: "victory_elder", npc };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = npc.victorySpeech;
+        btnEncContinue.textContent = "Restore the Codex ✦";
+        return;
+      }
+      const pO = engine.getRegionProgress("osseon");
+      const pC = engine.getRegionProgress("cardia");
+      const pS = engine.getRegionProgress("synapse");
+      const stats = engine.getMasteryStats();
+      activeEncounter = { type: "talk_only", npc };
       encNarrativeView.hidden = false;
       encQuestionView.hidden = true;
-      encNarrativeText.textContent = npc.victorySpeech;
-      btnEncContinue.textContent = "Restore the Codex ✦";
+      encNarrativeText.textContent = state.victoryTriggered
+        ? `All ${stats.mastered}/${stats.total} cards in your Codex shine brightly! Keep enjoying Lightning Trials, Pip's Boutique, or upload a new Anki deck anytime.`
+        : `To lift the mist forever, master every card across all three realms and claim all 3 Seals (${stats.mastered}/${stats.total} mastered so far):\n• 🦴 Osseon Ridge (North): ${pO.mastered}/${pO.total}${state.seals.includes("seal_structure") ? " ✓ Seal Claimed" : ""}\n• ❤️ Cardia Harbor (East): ${pC.mastered}/${pC.total}${state.seals.includes("seal_flow") ? " ✓ Seal Claimed" : ""}\n• ⚡ Synapse Hollow (West): ${pS.mastered}/${pS.total}${state.seals.includes("seal_signal") ? " ✓ Seal Claimed" : ""}`;
+      btnEncContinue.textContent = "Continue Journey";
       return;
     }
 
@@ -977,13 +1017,9 @@
         encNarrativeText.textContent = `Welcome back! I found ${state.reviewQueue.length} concept(s) that slipped past you earlier. Let's review ${qIds.length} of them now so you can master them for good.`;
         btnEncContinue.textContent = "Begin Review";
       } else {
-        const deckIds = (state.deckMeta && state.deckMeta.deckIds) || [];
-        const unmastered = deckIds.filter((id) => {
-          const m = state.mastery[id];
-          return (!m || !m.mastered) && state.questionMap[id];
-        });
+        const unmastered = engine.getAllUnmasteredIds();
         if (unmastered.length > 0) {
-          const qIds = unmastered.slice(0, 5);
+          const qIds = unmastered.slice(0, Math.max(5, engine.getEncounterBatchSize()));
           activeEncounter = {
             type: "questions",
             npc,
@@ -994,8 +1030,8 @@
           };
           encNarrativeView.hidden = false;
           encQuestionView.hidden = true;
-          encNarrativeText.textContent = `Your study deck still holds ${unmastered.length} unmastered card(s)! Ready to study the next batch of ${qIds.length}?`;
-          btnEncContinue.textContent = "Study Next Batch";
+          encNarrativeText.textContent = `Your study deck still holds ${unmastered.length} unmastered card(s)! Ready to study the next batch of ${qIds.length}? Every card you master counts toward its region's Seal!`;
+          btnEncContinue.textContent = `Study ${qIds.length} Cards`;
         } else {
           activeEncounter = { type: "talk_only", npc };
           encNarrativeView.hidden = false;
@@ -1007,7 +1043,7 @@
       return;
     }
 
-    // Special Case 2b: Endless Study Lectern inside Archivist's Library (Unlimited Deck Practice)
+    // Special Case 2b: Endless Study Lectern & Oracle Celestia (Unlimited Deck Practice)
     if (npc.role === "lectern") {
       const deckIds = ((state.deckMeta && state.deckMeta.deckIds) || Object.keys(state.questionMap)).filter(
         (id) => Boolean(state.questionMap[id])
@@ -1017,13 +1053,13 @@
         const m = state.mastery[id];
         return (!m || !m.mastered) && !reviewFirst.includes(id);
       });
+      const batchTarget = Math.max(5, engine.getEncounterBatchSize());
       const pool = [...reviewFirst, ...unmastered];
-      // If everything is mastered, shuffle full deck for endless continuous study
       const fallbackPool = deckIds.slice().sort(() => Math.random() - 0.5);
       const qIds = [];
       for (const id of [...pool, ...fallbackPool]) {
         if (!qIds.includes(id)) qIds.push(id);
-        if (qIds.length >= 5) break;
+        if (qIds.length >= batchTarget) break;
       }
       activeEncounter = {
         type: "questions",
@@ -1035,32 +1071,110 @@
       };
       encNarrativeView.hidden = false;
       encQuestionView.hidden = true;
+      const totalRemaining = reviewFirst.length + unmastered.length;
       encNarrativeText.textContent =
-        unmastered.length > 0
-          ? `The Endless Study Lectern opens to a fresh set of ${qIds.length} cards (${unmastered.length} unmastered remaining in your deck). Ready to study?`
-          : `All cards in your deck are mastered! The Lectern has prepared a shuffled refresher set of ${qIds.length} cards for endless practice.`;
+        totalRemaining > 0
+          ? `${npc.name} opens to a fresh set of ${qIds.length} unmastered cards (${totalRemaining} remaining across all 3 realms). Every mastered card advances its region's Seal!`
+          : `All cards in your deck are mastered! ${npc.name} has prepared a shuffled refresher set of ${qIds.length} cards for endless practice.`;
       btnEncContinue.textContent = "Begin Study Session";
       return;
     }
 
-    // Special Case 3: Already Completed NPC
-    if (completed) {
+    // Special Case 3: Shrine Guardians — Scaled to FULL Regional Card Mastery!
+    if (npc.role === "guardian") {
+      const regionId = engine.getRegionForZone(npc.zone);
+      const rp = engine.getRegionProgress(regionId);
+      const hasSeal = Boolean(npc.sealId && state.seals.includes(npc.sealId));
+
+      if (hasSeal) {
+        activeEncounter = { type: "talk_only", npc };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = npc.afterDone;
+        btnEncContinue.textContent = "Close";
+        return;
+      }
+
+      // All cards in this region already mastered via villagers, cottages, chests, or lectern!
+      if (rp.remaining === 0) {
+        activeEncounter = { type: "claim_seal_direct", npc };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = `You have mastered all ${rp.total} study cards bound to this realm! My arcane shield dissolves before your wisdom—step forward and claim the ${npc.sealName}!`;
+        btnEncContinue.textContent = `Claim ${npc.sealName} ✦`;
+        return;
+      }
+
+      // Final Seal Boss Trial when down to the last bossTrialSize cards in the region
+      if (rp.isFinalBossReady) {
+        const qIds = engine.getNextUnmasteredCards(regionId, rp.remaining);
+        activeEncounter = {
+          type: "questions",
+          npc,
+          regionId,
+          isFinalSealTrial: true,
+          isVanguard: false,
+          questionIds: qIds,
+          currentIndex: 0,
+          correctCount: 0,
+          isReview: false
+        };
+        encNarrativeView.hidden = false;
+        encQuestionView.hidden = true;
+        encNarrativeText.textContent = `FINAL SEAL TRIAL (${rp.mastered}/${rp.total} mastered)! Only ${qIds.length} unmastered card${qIds.length === 1 ? "" : "s"} guard the ${npc.sealName}. Master them to shatter my Arcane Shield and claim the Seal!`;
+        btnEncContinue.textContent = `⚔️ Begin Final Seal Trial (${qIds.length})`;
+        return;
+      }
+
+      // Vanguard Boss Wave: region still has more cards than the final boss wave!
+      const waveSize = Math.min(5, Math.max(engine.getEncounterBatchSize(), 4), rp.remaining - rp.bossTrialSize);
+      const qIds = engine.getNextUnmasteredCards(regionId, Math.max(1, waveSize));
+      activeEncounter = {
+        type: "questions",
+        npc,
+        regionId,
+        isFinalSealTrial: false,
+        isVanguard: true,
+        questionIds: qIds,
+        currentIndex: 0,
+        correctCount: 0,
+        isReview: false
+      };
+      encNarrativeView.hidden = false;
+      encQuestionView.hidden = true;
+      encNarrativeText.textContent = `The ${npc.sealName} is fortified by ${rp.remaining} unmastered card${rp.remaining === 1 ? "" : "s"} in this realm (${rp.mastered}/${rp.total} mastered).\n\nHelp villagers and explore cottages—or strike my shield directly in a ${qIds.length}-card Vanguard Wave right now!`;
+      btnEncContinue.textContent = `⚔️ Strike Shield (${qIds.length} Cards)`;
+      return;
+    }
+
+    // Normal Villagers, Cottage NPCs, Healer & Relics — stay active as long as their region has unmastered cards!
+    const regionId = engine.getRegionForZone(npc.zone);
+    const batchSize = engine.getEncounterBatchSize();
+    const qIds = engine.getNextUnmasteredCards(regionId, batchSize);
+    const remainingCount = regionId ? engine.getRegionProgress(regionId).remaining : engine.getAllUnmasteredIds().length;
+
+    if (qIds.length === 0) {
       if (npc.role === "healer") {
         engine.completeNpcEncounter(npc);
       }
       activeEncounter = { type: "talk_only", npc };
       encNarrativeView.hidden = false;
       encQuestionView.hidden = true;
-      encNarrativeText.textContent = npc.afterDone;
+      const sealHint =
+        regionId &&
+        !state.seals.includes(regionId === "osseon" ? "seal_structure" : regionId === "cardia" ? "seal_flow" : "seal_signal")
+          ? " Every card in this realm is mastered—visit the Shrine Guardian to claim your Seal!"
+          : "";
+      encNarrativeText.textContent = npc.afterDone + sealHint;
       btnEncContinue.textContent = "Close";
       return;
     }
 
-    // Normal Quest / Shrine Trial Encounter
-    const qIds = state.npcAssignments[npc.id] || [];
     activeEncounter = {
       type: "questions",
       npc,
+      regionId,
+      isRepeatBatch: completed,
       questionIds: qIds,
       currentIndex: 0,
       correctCount: 0,
@@ -1069,14 +1183,27 @@
 
     encNarrativeView.hidden = false;
     encQuestionView.hidden = true;
-    encNarrativeText.textContent = npc.greeting;
-    btnEncContinue.textContent = npc.role === "guardian" ? "Begin Shrine Trial" : "Accept Riddle";
+    if (!completed) {
+      encNarrativeText.textContent = `${npc.greeting}\n\n(${qIds.length} card${qIds.length === 1 ? "" : "s"} in this quest • ${remainingCount} remaining ${regionId ? "in this realm" : "in your deck"})`;
+      btnEncContinue.textContent = `Accept Quest (${qIds.length} Cards)`;
+    } else {
+      encNarrativeText.textContent = `Ready for another study batch? There are still ${remainingCount} unmastered card${remainingCount === 1 ? "" : "s"} ${regionId ? "in this realm" : "in your deck"}—let's tackle ${qIds.length} more together! (+15 🪙 completion bonus)`;
+      btnEncContinue.textContent = `Study ${qIds.length} More Cards ✦`;
+    }
   }
 
   btnEncContinue.addEventListener("click", () => {
     if (!activeEncounter) return;
     if (activeEncounter.type === "sign" || activeEncounter.type === "talk_only" || activeEncounter.type === "reward") {
       closeEncounterModal();
+      return;
+    }
+    if (activeEncounter.type === "claim_seal_direct") {
+      const npc = activeEncounter.npc;
+      engine.completeNpcEncounter(npc);
+      activeEncounter = { type: "reward" };
+      encNarrativeText.textContent = `${npc.rewardText} (+60 🪙)`;
+      btnEncContinue.textContent = "Continue Journey";
       return;
     }
     if (activeEncounter.type === "victory_elder") {
@@ -1329,8 +1456,9 @@
     qFeedbackBox.hidden = false;
     qFeedbackBox.className = `feedback-box ${isMastered ? "correct" : "wrong"}`;
     const coinTag = isMastered && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
+    const milestoneTag = res.milestoneReached ? ` • 🎉 ${res.milestoneReached} Mastered (+35 🪙 +1 ✨)!` : "";
     qFeedbackTitle.textContent = isMastered
-      ? `✦ Rated ${rating}/10 — Mastered!${coinTag}`
+      ? `✦ Rated ${rating}/10 — Mastered!${coinTag}${milestoneTag}`
       : `↺ Rated ${rating}/10 — Added to Archivist Mael's review ledger.`;
     qFeedbackExplanation.textContent = isMastered
       ? "Strong recall! This flashcard counts toward completing your current quest or trial."
@@ -1374,8 +1502,9 @@
     qFeedbackBox.hidden = false;
     qFeedbackBox.className = `feedback-box ${isCorrect ? "correct" : "wrong"}`;
     const coinTag = isCorrect && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
+    const milestoneTag = res.milestoneReached ? ` • 🎉 ${res.milestoneReached} Mastered (+35 🪙 +1 ✨)!` : "";
     qFeedbackTitle.textContent = isCorrect
-      ? `✦ Correct!${coinTag}`
+      ? `✦ Correct!${coinTag}${milestoneTag}`
       : "✕ Not quite — saved to Archivist Mael's review ledger.";
     qFeedbackExplanation.textContent = q.explanation;
 
@@ -1454,10 +1583,33 @@
       return;
     }
 
+    // Shrine Guardian Vanguard Wave or Final Seal Trial resolution
+    if (enc.npc && enc.npc.role === "guardian" && !enc.isReview) {
+      const rp = engine.getRegionProgress(enc.regionId || engine.getRegionForZone(enc.npc.zone));
+      if (rp.remaining === 0) {
+        engine.completeNpcEncounter(enc.npc);
+        activeEncounter = { type: "reward" };
+        encNarrativeText.textContent = `${enc.npc.rewardText} (${rp.mastered}/${rp.total} realm cards mastered • +60 🪙)`;
+        btnEncContinue.textContent = "Claim Seal ✦";
+        return;
+      }
+      activeEncounter = { type: "reward" };
+      if (enc.isVanguard && enc.correctCount > 0) {
+        const bonus = enc.correctCount === total ? 20 : 10;
+        engine.state.coins += bonus;
+        engine.saveProgress();
+        engine.emitStateUpdate();
+        encNarrativeText.textContent = `⚔️ Shield weakened! You mastered ${enc.correctCount} of ${total} cards (+${bonus} 🪙 Vanguard bonus). ${rp.remaining} unmastered card${rp.remaining === 1 ? "" : "s"} remain in this realm (${rp.mastered}/${rp.total} mastered).${rp.isFinalBossReady ? " Challenge me again for the FINAL SEAL TRIAL!" : ""}`;
+        btnEncContinue.textContent = rp.isFinalBossReady ? "Ready for Final Trial!" : "Keep Weakening Shield";
+      } else {
+        encNarrativeText.textContent = `You mastered ${enc.correctCount} of ${total} card${total === 1 ? "" : "s"}. Only ${rp.remaining} unmastered card${rp.remaining === 1 ? "" : "s"} remain in this realm (${rp.mastered}/${rp.total})—challenge me again to shatter the final shield and claim the ${enc.npc.sealName}!`;
+        btnEncContinue.textContent = "I'll Return Prepared";
+      }
+      return;
+    }
+
     const passed = enc.isReview
       ? true
-      : enc.npc.role === "guardian"
-      ? enc.correctCount >= Math.max(2, total - 1)
       : enc.correctCount >= Math.ceil(total / 2);
 
     if (enc.isReview) {
@@ -1478,11 +1630,19 @@
     if (passed) {
       engine.completeNpcEncounter(enc.npc);
       activeEncounter = { type: "reward" };
-      encNarrativeText.textContent = `${enc.npc.rewardText} (${enc.correctCount}/${total} correct)`;
+      const rp = enc.regionId ? engine.getRegionProgress(enc.regionId) : null;
+      const realmNote = rp
+        ? rp.remaining === 0
+          ? ` All ${rp.total} cards in this realm are mastered—visit the Shrine Guardian to claim your Seal!`
+          : ` (${rp.mastered}/${rp.total} mastered in this realm)`
+        : "";
+      encNarrativeText.textContent = enc.isRepeatBatch
+        ? `Brilliant study batch! You mastered ${enc.correctCount}/${total} cards and earned a +15 🪙 completion bonus.${realmNote}`
+        : `${enc.npc.rewardText} (${enc.correctCount}/${total} correct)${realmNote}`;
       btnEncContinue.textContent = "Continue Journey";
     } else {
       activeEncounter = { type: "reward" };
-      encNarrativeText.textContent = `You answered ${enc.correctCount} of ${total} correctly. Study the explanations in your Codex or speak with Archivist Mael in Crossroads Haven, then challenge me again whenever you are ready!`;
+      encNarrativeText.textContent = `You answered ${enc.correctCount} of ${total} correctly. Study the explanations in your Codex or speak with Archivist Mael in Crossroads Haven, then talk to me again whenever you are ready!`;
       btnEncContinue.textContent = "I'll Return Prepared";
     }
   }
@@ -1682,11 +1842,19 @@
         const z = AW.WorldData.ZONES[n.id];
         const isCurrent = effectiveVillage === n.id;
         const hasSeal = n.seal && state.seals.includes(n.seal);
+        const rp = n.seal ? engine.getRegionProgress(n.id) : null;
+        const rpPct = rp && rp.total > 0 ? Math.round((rp.mastered / rp.total) * 100) : 0;
+        const progressHtml = rp
+          ? `<div class="map-region-progress">
+              <div class="map-region-bar"><div class="map-region-fill" style="width:${rpPct}%"></div></div>
+              <span class="map-region-count">${rp.mastered}/${rp.total} Mastered${rp.remaining === 0 ? " ✓" : ` • ${rp.remaining} left`}</span>
+            </div>`
+          : "";
         const canTravel = !isCurrent && (n.id === "crossroads" || state.visitedZones.includes(n.id) || (n.isSecret && sanctuaryOpen));
         const pill = isCurrent
           ? `<span class="pill pill-gold">${isIndoors ? `Indoors: ${escapeHtml(currentZoneDef.name)}` : "You Are Here"}</span>`
           : hasSeal
-          ? `<span class="pill pill-emerald">Seal Claimed</span>`
+          ? `<span class="pill pill-emerald">✓ Seal Claimed</span>`
           : `<span class="pill ${n.isSecret && sanctuaryOpen ? "pill-cyan" : "pill-muted"}">${n.sealLabel}</span>`;
         const travelBtn = canTravel
           ? `<button type="button" class="btn-secondary map-fast-travel-btn" data-travel-zone="${n.id}">✨ Fast Travel</button>`
@@ -1694,6 +1862,7 @@
         return `<div class="map-node ${n.cls} ${isCurrent ? "current" : ""}">
           <h4>${escapeHtml(z.name)}</h4>
           <p>${escapeHtml(z.subtitle)}</p>
+          ${progressHtml}
           ${pill}
           ${travelBtn}
         </div>`;
