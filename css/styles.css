@@ -1564,6 +1564,53 @@ kbd {
   border-color: var(--border-gold);
 }
 
+.codex-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.codex-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.codex-filter-chip {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.codex-filter-chip.active {
+  background: rgba(87, 217, 210, 0.16);
+  color: #b7f7f2;
+  border-color: rgba(87, 217, 210, 0.45);
+}
+
+.codex-search-input {
+  background: rgba(7, 13, 20, 0.85);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  min-width: 170px;
+}
+
+.codex-search-input:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+
 .codex-list {
   display: flex;
   flex-direction: column;
