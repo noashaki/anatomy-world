@@ -31,6 +31,24 @@
   const selectedMapPill = document.getElementById("selected-map-pill");
   const mapBannerCards = Array.from(document.querySelectorAll(".map-banner-card"));
 
+  // DOM Elements — Source Tabs & Anki Importer
+  const btnTabManual = document.getElementById("btn-tab-manual");
+  const btnTabAnki = document.getElementById("btn-tab-anki");
+  const manualBuilderPane = document.getElementById("manual-builder-pane");
+  const ankiImportPane = document.getElementById("anki-import-pane");
+  const ankiDropZone = document.getElementById("anki-drop-zone");
+  const ankiFileInput = document.getElementById("anki-file-input");
+  const ankiStatus = document.getElementById("anki-status");
+  const ankiError = document.getElementById("anki-error");
+  const ankiDecksPanel = document.getElementById("anki-decks-panel");
+  const ankiFileLabel = document.getElementById("anki-file-label");
+  const ankiTypesSummary = document.getElementById("anki-types-summary");
+  const btnAnkiSelectAll = document.getElementById("btn-anki-select-all");
+  const btnAnkiSelectNone = document.getElementById("btn-anki-select-none");
+  const ankiDecksList = document.getElementById("anki-decks-list");
+  const ankiShuffleCheck = document.getElementById("anki-shuffle-check");
+  const btnImportAnki = document.getElementById("btn-import-anki");
+
   // DOM Elements — HUD
   const canvas = document.getElementById("game-canvas");
   const hudSeals = document.getElementById("hud-seals");
@@ -66,6 +84,8 @@
   const qNpcIntro = document.getElementById("q-npc-intro");
   const qImageWrap = document.getElementById("q-image-wrap");
   const qImageEl = document.getElementById("q-image-el");
+  const qOcclusionSvg = document.getElementById("q-occlusion-svg");
+  const qImageBarLabel = document.getElementById("q-image-bar-label");
   const btnZoomQImage = document.getElementById("btn-zoom-q-image");
   const qPrompt = document.getElementById("q-prompt");
   const qHintBox = document.getElementById("q-hint-box");
@@ -76,6 +96,7 @@
   const btnRevealAnswer = document.getElementById("btn-reveal-answer");
   const fcAnswerBox = document.getElementById("fc-answer-box");
   const fcAnswerText = document.getElementById("fc-answer-text");
+  const fcAnswerImages = document.getElementById("fc-answer-images");
   const fcRatingBox = document.getElementById("fc-rating-box");
   const fcRatingScale = document.getElementById("fc-rating-scale");
   const qFeedbackBox = document.getElementById("q-feedback-box");
@@ -101,6 +122,7 @@
   // DOM Elements — Lightbox
   const imageLightbox = document.getElementById("image-lightbox");
   const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxOcclusionSvg = document.getElementById("lightbox-occlusion-svg");
   const lightboxCaption = document.getElementById("lightbox-caption");
   const btnCloseLightbox = document.getElementById("btn-close-lightbox");
 
@@ -112,6 +134,8 @@
   let manualQuestionType = "flashcard";
   let pendingManualImage = null;
   let activeEncounter = null;
+  let parsedAnkiPackage = null;
+  let questionRenderSeq = 0;
 
   function loadMapThemeFromStorage() {
     try {
@@ -168,9 +192,193 @@
 
   function saveManualQuestionsToStorage() {
     try {
-      localStorage.setItem(CUSTOM_Q_STORAGE_KEY, JSON.stringify(manualQuestions));
+      // Strip transient blob: URLs before persisting to localStorage
+      const serializable = manualQuestions.map((q) => {
+        if (q && q.imageUrl && String(q.imageUrl).startsWith("blob:")) {
+          return { ...q, imageUrl: null };
+        }
+        return q;
+      });
+      localStorage.setItem(CUSTOM_Q_STORAGE_KEY, JSON.stringify(serializable));
     } catch (_) {}
   }
+
+  // ================= SOURCE TABS (MANUAL vs ANKI) =================
+  function setQuestionSourceTab(tabName) {
+    const isAnki = tabName === "anki";
+    btnTabManual.classList.toggle("active", !isAnki);
+    btnTabAnki.classList.toggle("active", isAnki);
+    btnTabManual.setAttribute("aria-selected", !isAnki ? "true" : "false");
+    btnTabAnki.setAttribute("aria-selected", isAnki ? "true" : "false");
+    manualBuilderPane.hidden = isAnki;
+    ankiImportPane.hidden = !isAnki;
+  }
+
+  btnTabManual.addEventListener("click", () => setQuestionSourceTab("manual"));
+  btnTabAnki.addEventListener("click", () => setQuestionSourceTab("anki"));
+
+  // ================= ANKI FLASHCARDS IMPORTER =================
+  function updateAnkiImportButton() {
+    if (!parsedAnkiPackage) {
+      btnImportAnki.disabled = true;
+      btnImportAnki.textContent = "+ Import Selected Anki Cards into Deck";
+      return;
+    }
+    const checkedIds = new Set(
+      Array.from(ankiDecksList.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+    );
+    let selectedCards = 0;
+    for (const d of parsedAnkiPackage.decks) {
+      if (checkedIds.has(d.id)) selectedCards += d.cards.length;
+    }
+    btnImportAnki.disabled = selectedCards === 0;
+    btnImportAnki.textContent =
+      selectedCards > 0
+        ? `+ Import ${selectedCards} Anki Card${selectedCards === 1 ? "" : "s"} into Deck`
+        : "Select at least one Anki deck above";
+  }
+
+  function renderParsedAnkiDecks(pkg) {
+    parsedAnkiPackage = pkg;
+    ankiFileLabel.textContent = pkg.fileName || "Anki Export";
+    const typeParts = [];
+    if (pkg.typeCounts.basic) typeParts.push(`${pkg.typeCounts.basic} Basic`);
+    if (pkg.typeCounts.cloze) typeParts.push(`${pkg.typeCounts.cloze} Cloze`);
+    if (pkg.typeCounts.occlusion) typeParts.push(`${pkg.typeCounts.occlusion} Image Occlusion`);
+    ankiTypesSummary.textContent =
+      `${pkg.totalCards} card${pkg.totalCards === 1 ? "" : "s"} across ${pkg.decks.length} deck${pkg.decks.length === 1 ? "" : "s"}` +
+      (typeParts.length ? ` • ${typeParts.join(", ")}` : "");
+
+    ankiDecksList.innerHTML = "";
+    pkg.decks.forEach((deck) => {
+      const label = document.createElement("label");
+      label.className = "anki-deck-row";
+
+      const left = document.createElement("span");
+      left.className = "anki-deck-row-left";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = deck.id;
+      cb.checked = true;
+      cb.addEventListener("change", updateAnkiImportButton);
+
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "anki-deck-name";
+      nameSpan.title = deck.displayName;
+      nameSpan.textContent = deck.displayName;
+
+      left.appendChild(cb);
+      left.appendChild(nameSpan);
+
+      const countSpan = document.createElement("span");
+      countSpan.className = "anki-deck-count";
+      countSpan.textContent = `${deck.cards.length} card${deck.cards.length === 1 ? "" : "s"}`;
+
+      label.appendChild(left);
+      label.appendChild(countSpan);
+      ankiDecksList.appendChild(label);
+    });
+
+    ankiDecksPanel.hidden = false;
+    updateAnkiImportButton();
+  }
+
+  async function handleAnkiFile(file) {
+    if (!file) return;
+    ankiError.hidden = true;
+    ankiDecksPanel.hidden = true;
+    ankiStatus.hidden = false;
+    ankiStatus.textContent = `Reading ${file.name}…`;
+
+    try {
+      const pkg = await AW.AnkiImporter.inspectAnkiFile(file, (msg) => {
+        ankiStatus.textContent = msg;
+      });
+      ankiStatus.textContent = `✓ Loaded ${pkg.totalCards} flashcards from ${pkg.fileName}`;
+      renderParsedAnkiDecks(pkg);
+    } catch (err) {
+      ankiStatus.hidden = true;
+      ankiError.textContent = err && err.message ? err.message : "Could not read this Anki export file.";
+      ankiError.hidden = false;
+    }
+  }
+
+  ankiDropZone.addEventListener("click", () => ankiFileInput.click());
+  ankiDropZone.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      ankiFileInput.click();
+    }
+  });
+  ankiDropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    ankiDropZone.classList.add("dragover");
+  });
+  ankiDropZone.addEventListener("dragleave", () => ankiDropZone.classList.remove("dragover"));
+  ankiDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    ankiDropZone.classList.remove("dragover");
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      handleAnkiFile(e.dataTransfer.files[0]);
+    }
+  });
+  ankiFileInput.addEventListener("change", () => {
+    if (ankiFileInput.files && ankiFileInput.files[0]) {
+      handleAnkiFile(ankiFileInput.files[0]);
+    }
+    ankiFileInput.value = "";
+  });
+
+  btnAnkiSelectAll.addEventListener("click", () => {
+    ankiDecksList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = true; });
+    updateAnkiImportButton();
+  });
+
+  btnAnkiSelectNone.addEventListener("click", () => {
+    ankiDecksList.querySelectorAll('input[type="checkbox"]').forEach((cb) => { cb.checked = false; });
+    updateAnkiImportButton();
+  });
+
+  btnImportAnki.addEventListener("click", () => {
+    if (!parsedAnkiPackage) return;
+    const checkedIds = new Set(
+      Array.from(ankiDecksList.querySelectorAll('input[type="checkbox"]:checked')).map((el) => el.value)
+    );
+    let picked = [];
+    for (const d of parsedAnkiPackage.decks) {
+      if (checkedIds.has(d.id)) {
+        picked.push(...d.cards.map((c) => ({ ...c })));
+      }
+    }
+    if (picked.length === 0) return;
+
+    if (ankiShuffleCheck.checked) {
+      for (let i = picked.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [picked[i], picked[j]] = [picked[j], picked[i]];
+      }
+    }
+
+    const existingIds = new Set(manualQuestions.map((q) => q.id));
+    let addedCount = 0;
+    for (const card of picked) {
+      if (!existingIds.has(card.id)) {
+        manualQuestions.push(card);
+        existingIds.add(card.id);
+        addedCount++;
+      }
+    }
+
+    saveManualQuestionsToStorage();
+    renderManualQuestionsList();
+    ankiError.hidden = true;
+    ankiStatus.hidden = false;
+    ankiStatus.textContent =
+      addedCount > 0
+        ? `✓ Added ${addedCount} Anki flashcard${addedCount === 1 ? "" : "s"} to your Study Deck! Pick a map and press Enter World.`
+        : "All selected Anki cards are already in your Study Deck.";
+  });
 
   const engine = new AW.GameEngine(canvas, {
     onStateChange: renderHud,
@@ -242,11 +450,23 @@
         : "✦ Enter World with My Questions →";
     manualQList.innerHTML = "";
 
-    manualQuestions.forEach((q, idx) => {
+    const maxRendered = 120;
+    const displayList = manualQuestions.slice(0, maxRendered);
+    displayList.forEach((q, idx) => {
       const li = document.createElement("li");
       li.className = "deck-preview-row";
-      const typeTag = q.questionType === "flashcard" ? "🃏 Flashcard (1–10)" : "☑️ Multiple Choice";
-      const imgTag = q.imageUrl ? " • 🖼" : "";
+      const typeTag =
+        q.ankiKind === "image-occlusion"
+          ? "🖼 Anki Occlusion"
+          : q.ankiKind === "cloze"
+          ? "🃏 Anki Cloze"
+          : q.fromAnki
+          ? "📦 Anki Card"
+          : q.questionType === "flashcard"
+          ? "🃏 Flashcard (1–10)"
+          : "☑️ Multiple Choice";
+      const hasImg = Boolean(q.imageUrl || q.ankiMediaId || (q.ankiAnswerMediaIds && q.ankiAnswerMediaIds.length));
+      const imgTag = hasImg && q.ankiKind !== "image-occlusion" ? " • 🖼" : "";
 
       const textWrap = document.createElement("div");
       textWrap.className = "deck-preview-text";
@@ -267,6 +487,13 @@
       li.appendChild(delBtn);
       manualQList.appendChild(li);
     });
+
+    if (count > maxRendered) {
+      const moreLi = document.createElement("li");
+      moreLi.className = "deck-preview-row";
+      moreLi.innerHTML = `<div class="deck-preview-text muted" style="text-align:center">…and ${count - maxRendered} more cards ready in your Study Deck</div>`;
+      manualQList.appendChild(moreLi);
+    }
   }
 
   renderManualQuestionsList();
@@ -454,10 +681,10 @@
       return;
     }
 
-    // Special Case 2: Wandering Archivist Mael (Spaced-Repetition Review)
+    // Special Case 2: Wandering Archivist Mael (Spaced-Repetition Review + Extra Deck Cards)
     if (npc.role === "archivist") {
       if (state.reviewQueue.length > 0) {
-        const qIds = state.reviewQueue.slice(0, 3);
+        const qIds = state.reviewQueue.slice(0, 5);
         activeEncounter = {
           type: "questions",
           npc,
@@ -471,11 +698,32 @@
         encNarrativeText.textContent = `Welcome back! I found ${state.reviewQueue.length} concept(s) that slipped past you earlier. Let's review ${qIds.length} of them now so you can master them for good.`;
         btnEncContinue.textContent = "Begin Review";
       } else {
-        activeEncounter = { type: "talk_only", npc };
-        encNarrativeView.hidden = false;
-        encQuestionView.hidden = true;
-        encNarrativeText.textContent = npc.afterDone;
-        btnEncContinue.textContent = "Close";
+        const deckIds = (state.deckMeta && state.deckMeta.deckIds) || [];
+        const unmastered = deckIds.filter((id) => {
+          const m = state.mastery[id];
+          return (!m || !m.mastered) && state.questionMap[id];
+        });
+        if (unmastered.length > 0) {
+          const qIds = unmastered.slice(0, 5);
+          activeEncounter = {
+            type: "questions",
+            npc,
+            questionIds: qIds,
+            currentIndex: 0,
+            correctCount: 0,
+            isReview: true
+          };
+          encNarrativeView.hidden = false;
+          encQuestionView.hidden = true;
+          encNarrativeText.textContent = `Your study deck still holds ${unmastered.length} unmastered card(s)! Ready to study the next batch of ${qIds.length}?`;
+          btnEncContinue.textContent = "Study Next Batch";
+        } else {
+          activeEncounter = { type: "talk_only", npc };
+          encNarrativeView.hidden = false;
+          encQuestionView.hidden = true;
+          encNarrativeText.textContent = npc.afterDone;
+          btnEncContinue.textContent = "Close";
+        }
       }
       return;
     }
@@ -536,11 +784,13 @@
       return;
     }
 
+    const seq = ++questionRenderSeq;
     const isFlashcard = q.questionType === "flashcard";
     enc.answered = false;
     enc.hintUsed = false;
     enc.revealed = false;
     enc.isFlashcard = isFlashcard;
+    enc.currentQuestion = q;
 
     encNarrativeView.hidden = true;
     encQuestionView.hidden = false;
@@ -550,17 +800,44 @@
 
     const sysMeta = AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general;
     qSystemPill.textContent = sysMeta.name;
-    qTypePill.textContent = isFlashcard ? "🃏 Flashcard (1–10)" : "☑️ Multiple Choice";
+    qTypePill.textContent =
+      q.ankiKind === "image-occlusion"
+        ? "🖼 Anki Image Occlusion"
+        : q.ankiKind === "cloze"
+        ? "🃏 Anki Cloze (1–10)"
+        : isFlashcard
+        ? "🃏 Flashcard (1–10)"
+        : "☑️ Multiple Choice";
     qTypePill.className = isFlashcard ? "pill pill-gold" : "pill pill-muted";
+    qSourcePill.textContent = q.fromAnki ? `📦 ${q.ankiDeckName ? q.ankiDeckName.split(" › ").slice(-1)[0] : "Anki"}` : "Custom Question";
     qSourcePill.hidden = !q.fromUserNotes;
-    qImagePill.hidden = !q.imageUrl;
+    const hasFrontDiagram = Boolean(q.imageUrl || q.ankiMediaId);
+    qImagePill.hidden = !hasFrontDiagram;
     qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
 
     qNpcIntro.textContent = `"${q.npcIntro}"`;
-    if (q.imageUrl) {
-      qImageEl.src = q.imageUrl;
+    AW.AnkiImporter.renderOcclusionSvg(qOcclusionSvg, q.occlusion, false);
+    if (hasFrontDiagram) {
+      qImageBarLabel.textContent = q.occlusion
+        ? "Anki Image Occlusion — click Reveal Answer to lift the mask"
+        : q.fromAnki
+        ? "Diagram from your Anki card"
+        : "Diagram from your study notes";
       qImageEl.alt = q.imageCaption ? `Study diagram related to ${sysMeta.name}` : "Anatomy diagram from your study notes";
       qImageWrap.hidden = false;
+      if (q.imageUrl) {
+        qImageEl.src = q.imageUrl;
+      } else if (q.ankiMediaId) {
+        qImageEl.removeAttribute("src");
+        AW.AnkiImporter.resolveMediaUrl(q.ankiMediaId).then((url) => {
+          if (seq !== questionRenderSeq) return;
+          if (url) {
+            qImageEl.src = url;
+          } else {
+            qImageWrap.hidden = true;
+          }
+        });
+      }
     } else {
       qImageEl.removeAttribute("src");
       qImageWrap.hidden = true;
@@ -588,6 +865,8 @@
       btnRevealAnswer.hidden = false;
       fcAnswerBox.hidden = true;
       fcAnswerText.textContent = q.answer || q.explanation || "";
+      fcAnswerImages.innerHTML = "";
+      fcAnswerImages.hidden = true;
       fcRatingBox.hidden = true;
       fcRatingScale.innerHTML = "";
       for (let score = 1; score <= 10; score++) {
@@ -624,6 +903,33 @@
     fcScratchpad.disabled = true;
     fcAnswerBox.hidden = false;
     fcRatingBox.hidden = false;
+
+    const q = activeEncounter.currentQuestion;
+    if (q && q.occlusion) {
+      AW.AnkiImporter.renderOcclusionSvg(qOcclusionSvg, q.occlusion, true);
+      qImageBarLabel.textContent = "✓ Masked region uncovered — compare and rate 1–10";
+    }
+
+    // Lazily reveal any Back-side Anki answer diagrams
+    if (q && Array.isArray(q.ankiAnswerMediaIds) && q.ankiAnswerMediaIds.length > 0) {
+      const seq = questionRenderSeq;
+      fcAnswerImages.innerHTML = "";
+      Promise.all(q.ankiAnswerMediaIds.map((mId) => AW.AnkiImporter.resolveMediaUrl(mId))).then((urls) => {
+        if (seq !== questionRenderSeq) return;
+        const valid = urls.filter(Boolean);
+        if (valid.length === 0) return;
+        fcAnswerImages.hidden = false;
+        valid.forEach((url, idx) => {
+          const img = document.createElement("img");
+          img.className = "fc-answer-img";
+          img.src = url;
+          img.alt = `${q.topic || "Anki"} answer diagram ${idx + 1}`;
+          img.addEventListener("click", () => openImageLightbox(url, q.topic || "Answer Diagram"));
+          fcAnswerImages.appendChild(img);
+        });
+      });
+    }
+
     engine.sound.playInteract();
   });
 
@@ -911,16 +1217,18 @@
   });
 
   // ================= IMAGE ZOOM LIGHTBOX =================
-  function openImageLightbox(src, caption) {
+  function openImageLightbox(src, caption, occlusion, revealed) {
     if (!src) return;
     lightboxImg.src = src;
     lightboxCaption.textContent = caption || "Study Diagram";
+    AW.AnkiImporter.renderOcclusionSvg(lightboxOcclusionSvg, occlusion || null, Boolean(revealed));
     imageLightbox.hidden = false;
   }
 
   function closeImageLightbox() {
     imageLightbox.hidden = true;
     lightboxImg.removeAttribute("src");
+    AW.AnkiImporter.renderOcclusionSvg(lightboxOcclusionSvg, null, false);
   }
 
   btnCloseLightbox.addEventListener("click", closeImageLightbox);
@@ -930,8 +1238,12 @@
 
   qImageEl.addEventListener("click", () => {
     if (!qImageEl.src) return;
-    const caption = activeEncounter && activeEncounter.answered ? (engine.state.questionMap[activeEncounter.questionIds[activeEncounter.currentIndex]] || {}).imageCaption : "Study Diagram (answer to reveal label)";
-    openImageLightbox(qImageEl.src, caption);
+    const curQ = activeEncounter && activeEncounter.currentQuestion;
+    const isRevealed = Boolean(activeEncounter && (activeEncounter.revealed || activeEncounter.answered));
+    const caption = isRevealed
+      ? (curQ && curQ.imageCaption) || "Study Diagram"
+      : "Study Diagram (click Reveal Answer to uncover label)";
+    openImageLightbox(qImageEl.src, caption, curQ ? curQ.occlusion : null, isRevealed);
   });
 
   btnZoomQImage.addEventListener("click", () => qImageEl.click());

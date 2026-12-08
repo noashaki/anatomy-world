@@ -537,7 +537,7 @@ button, input, select, textarea {
   color: #fff;
 }
 
-/* In-Game Question Study Diagram */
+/* In-Game Question Study Diagram + Anki Image Occlusion Stage */
 .q-image-wrap {
   margin: 0 0 14px;
   border-radius: 12px;
@@ -546,13 +546,37 @@ button, input, select, textarea {
   background: rgba(5, 10, 16, 0.9);
 }
 
+.q-image-stage-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: #070d14;
+  padding: 4px;
+}
+
+.q-image-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
 .q-image-el {
   display: block;
-  width: 100%;
-  max-height: 245px;
-  object-fit: contain;
+  max-width: 100%;
+  max-height: 290px;
+  width: auto;
+  height: auto;
   background: #070d14;
   cursor: zoom-in;
+}
+
+.q-occlusion-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .q-image-bar {
@@ -564,6 +588,128 @@ button, input, select, textarea {
   background: rgba(16, 25, 37, 0.95);
   border-top: 1px solid var(--border-subtle);
   font-size: 0.78rem;
+}
+
+/* Anki Back-Side Answer Images */
+.fc-answer-images {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.fc-answer-img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  border-radius: 8px;
+  border: 1px solid var(--border-gold);
+  background: #070d14;
+  cursor: zoom-in;
+}
+
+/* Anki Import Panel */
+.anki-decks-panel {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(7, 13, 20, 0.72);
+  border: 1px solid var(--border-subtle);
+}
+
+.anki-decks-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.anki-select-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.anki-decks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+  margin-bottom: 10px;
+}
+
+.anki-deck-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(160, 195, 215, 0.12);
+  cursor: pointer;
+  font-size: 0.82rem;
+}
+
+.anki-deck-row:hover {
+  border-color: var(--border-gold);
+  background: rgba(230, 184, 92, 0.08);
+}
+
+.anki-deck-row-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.anki-deck-row-left input[type="checkbox"] {
+  accent-color: var(--gold);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.anki-deck-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-main);
+}
+
+.anki-deck-count {
+  flex-shrink: 0;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  background: rgba(230, 184, 92, 0.14);
+  border: 1px solid rgba(230, 184, 92, 0.28);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.anki-option-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+.anki-option-check input[type="checkbox"] {
+  accent-color: var(--cyan);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
 }
 
 /* Codex Study Diagram Thumbnail */
@@ -610,10 +756,19 @@ button, input, select, textarea {
   right: 10px;
 }
 
+.lightbox-stage {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  line-height: 0;
+}
+
 .lightbox-img {
+  display: block;
   max-width: 100%;
   max-height: 76vh;
-  object-fit: contain;
+  width: auto;
+  height: auto;
   border-radius: 10px;
   background: #050a10;
 }

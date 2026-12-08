@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Anatomy World — The Veiled Corpus</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261208b" />
+  <link rel="stylesheet" href="css/styles.css?v=20261208c" />
 </head>
 <body>
   <!-- ================= START SCREEN: ARCHIVIST'S DESK ================= -->
@@ -16,20 +16,29 @@
         <h1>The Veiled Corpus</h1>
         <p class="subtitle">
           A mysterious adventure across mist-shrouded villages and ancient shrines.
-          Create your own Flashcard and Multiple Choice anatomy questions—or explore with the Built-in Anatomy Codex.
+          Create your own Flashcard and Multiple Choice questions, import your Anki decks (.colpkg / .apkg / .txt), or explore with the Built-in Anatomy Codex.
         </p>
       </header>
 
       <div class="setup-grid">
-        <!-- Left column: Manual Question Builder (Flashcard + Multiple Choice) -->
+        <!-- Left column: Manual Question Builder + Anki Importer -->
         <div class="panel">
           <div class="panel-head">
-            <h2>1. Create Your Questions</h2>
-            <span class="pill pill-cyan">Flashcard &amp; MCQ</span>
+            <h2>1. Add Study Questions</h2>
+            <div class="mode-tabs" role="tablist" aria-label="Question Source">
+              <button id="btn-tab-manual" type="button" class="mode-tab active" data-source-tab="manual" role="tab" aria-selected="true">
+                ✏️ Type Manually
+              </button>
+              <button id="btn-tab-anki" type="button" class="mode-tab" data-source-tab="anki" role="tab" aria-selected="false">
+                📦 Upload Anki
+              </button>
+            </div>
           </div>
 
+          <!-- Pane A: Manual Question Builder (Flashcard + Multiple Choice) -->
+          <div id="manual-builder-pane">
           <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
-            Type your own <strong>Flashcard (Reveal &amp; Rate 1–10)</strong> or <strong>Multiple Choice</strong> questions—mix both freely in the same game.
+            Type your own <strong>Flashcard (Reveal &amp; Rate 1–10)</strong> or <strong>Multiple Choice</strong> questions—mix both freely with imported Anki cards.
           </p>
 
           <div class="manual-type-row">
@@ -128,6 +137,53 @@
             <button id="btn-add-manual-q" type="button" class="btn-primary" style="flex:1">+ Add Question to Deck</button>
           </div>
           <p id="manual-error" class="error-banner" hidden></p>
+          </div>
+
+          <!-- Pane B: Anki Flashcards Upload (.colpkg / .apkg / .txt / .csv) -->
+          <div id="anki-import-pane" hidden>
+            <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
+              Upload flashcards exported directly from <strong>Anki</strong> (<code>.colpkg</code>, <code>.apkg</code>, or <code>.txt</code>).
+              Supports <strong>Basic</strong>, <strong>Reversed</strong>, <strong>Cloze</strong>, and <strong>Image Occlusion</strong> cards with diagrams—everything runs privately in your browser.
+            </p>
+
+            <div id="anki-drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Upload Anki export file">
+              <div class="drop-icon" aria-hidden="true">📦</div>
+              <p class="drop-title">Drop your Anki export here or <span class="accent-link">browse files</span></p>
+              <p class="drop-sub">Supports <strong>.colpkg</strong>, <strong>.apkg</strong>, and <strong>.txt / .csv</strong> exports (even large 300MB+ collections)</p>
+              <input id="anki-file-input" type="file" accept=".colpkg,.apkg,.txt,.csv,.tsv" hidden />
+              <p id="anki-status" class="file-status" hidden></p>
+            </div>
+
+            <p id="anki-error" class="error-banner" hidden></p>
+
+            <div id="anki-decks-panel" class="anki-decks-panel" hidden>
+              <div class="anki-decks-head">
+                <div>
+                  <strong id="anki-file-label">Anki Collection</strong>
+                  <div id="anki-types-summary" class="muted" style="font-size:0.78rem"></div>
+                </div>
+                <div class="anki-select-actions">
+                  <button id="btn-anki-select-all" type="button" class="btn-ghost-sm">All</button>
+                  <button id="btn-anki-select-none" type="button" class="btn-ghost-sm">None</button>
+                </div>
+              </div>
+
+              <div id="anki-decks-list" class="anki-decks-list"></div>
+
+              <label class="anki-option-check">
+                <input id="anki-shuffle-check" type="checkbox" checked />
+                <span>Shuffle imported flashcards so topics mix across the world</span>
+              </label>
+
+              <button id="btn-import-anki" type="button" class="btn-primary" style="width:100%">
+                + Import Selected Anki Cards into Deck
+              </button>
+            </div>
+
+            <p class="muted" style="font-size:0.76rem; margin:12px 0 0">
+              Tip: In Anki desktop, go to <strong>File → Export…</strong> and choose <em>Anki Deck Package (.apkg)</em> or <em>Anki Collection Package (.colpkg)</em>.
+            </p>
+          </div>
         </div>
 
         <!-- Right column: Map Picker, Your Question Deck & Start Game -->
@@ -377,9 +433,14 @@
         </div>
         <p id="q-npc-intro" class="q-npc-intro"></p>
         <div id="q-image-wrap" class="q-image-wrap" hidden>
-          <img id="q-image-el" class="q-image-el" alt="Anatomy diagram from your study notes" />
+          <div class="q-image-stage-wrap">
+            <div class="q-image-stage">
+              <img id="q-image-el" class="q-image-el" alt="Anatomy diagram from your study notes" />
+              <svg id="q-occlusion-svg" class="q-occlusion-svg" hidden aria-hidden="true"></svg>
+            </div>
+          </div>
           <div class="q-image-bar">
-            <span class="muted">Diagram from your study notes</span>
+            <span id="q-image-bar-label" class="muted">Diagram from your study notes</span>
             <button id="btn-zoom-q-image" type="button" class="btn-ghost-sm">🔍 Zoom Diagram</button>
           </div>
         </div>
@@ -408,6 +469,7 @@
           <div id="fc-answer-box" class="fc-answer-box" hidden>
             <div class="fc-answer-label">Model Answer</div>
             <p id="fc-answer-text" class="fc-answer-text"></p>
+            <div id="fc-answer-images" class="fc-answer-images" hidden></div>
           </div>
 
           <div id="fc-rating-box" class="fc-rating-box" hidden>
@@ -473,16 +535,20 @@
   <div id="image-lightbox" class="modal-backdrop lightbox-backdrop" hidden role="dialog" aria-modal="true" aria-label="Zoomed Study Diagram">
     <div class="lightbox-card">
       <button id="btn-close-lightbox" type="button" class="btn-icon-close lightbox-close" aria-label="Close zoom">✕</button>
-      <img id="lightbox-img" class="lightbox-img" alt="Zoomed study diagram" />
+      <div class="lightbox-stage">
+        <img id="lightbox-img" class="lightbox-img" alt="Zoomed study diagram" />
+        <svg id="lightbox-occlusion-svg" class="q-occlusion-svg" hidden aria-hidden="true"></svg>
+      </div>
       <p id="lightbox-caption" class="lightbox-caption"></p>
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261208b"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261208b"></script>
-  <script defer src="js/worldData.js?v=20261208b"></script>
-  <script defer src="js/audio.js?v=20261208b"></script>
-  <script defer src="js/engine.js?v=20261208b"></script>
-  <script defer src="js/main.js?v=20261208b"></script>
+  <script defer src="js/fallbackBank.js?v=20261208c"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261208c"></script>
+  <script defer src="js/ankiImporter.js?v=20261208c"></script>
+  <script defer src="js/worldData.js?v=20261208c"></script>
+  <script defer src="js/audio.js?v=20261208c"></script>
+  <script defer src="js/engine.js?v=20261208c"></script>
+  <script defer src="js/main.js?v=20261208c"></script>
 </body>
 </html>
