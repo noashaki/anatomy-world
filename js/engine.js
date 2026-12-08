@@ -474,6 +474,20 @@
         }
       }
 
+      if (!best) {
+        const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
+        for (const w of zoneDef.warps || []) {
+          if (!w.isDoor && !w.isExit) continue;
+          const wx = (w.x + w.w / 2) * this.tileSize;
+          const wy = (w.y + w.h / 2) * this.tileSize;
+          const d = Math.hypot(p.x - wx, p.y - wy);
+          if (d < 62) {
+            best = { type: "door", data: w, x: wx, y: wy };
+            break;
+          }
+        }
+      }
+
       return best;
     }
 
@@ -481,12 +495,35 @@
       if (!this.state || this.paused) return;
       const target = this.findNearbyTarget();
       if (!target) return;
+      if (target.type === "door") {
+        this.triggerWarp(target.data);
+        return;
+      }
       this.sound.playInteract();
       if (target.type === "npc" && this.cb.onNpcInteract) {
         this.cb.onNpcInteract(target.data);
       } else if (target.type === "sign" && this.cb.onSignRead) {
         this.cb.onSignRead(target.data.text);
       }
+    }
+
+    triggerWarp(w) {
+      if (!w || !this.state) return;
+      this.state.zone = w.targetZone;
+      this.state.player.x = w.targetX * this.tileSize;
+      this.state.player.y = w.targetY * this.tileSize;
+      this.state.player.dir = w.dir || this.state.player.dir;
+      if (!this.state.visitedZones.includes(w.targetZone)) {
+        this.state.visitedZones.push(w.targetZone);
+      }
+      this.zoneFade = 1;
+      const nextZone = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
+      if (nextZone) {
+        this.showZoneBanner(nextZone.name, nextZone.subtitle);
+      }
+      this.sound.playZoneTransition();
+      this.saveProgress();
+      this.emitStateUpdate();
     }
 
     checkWarps() {
@@ -496,19 +533,7 @@
 
       for (const w of zoneDef.warps || []) {
         if (col >= w.x && col <= w.x + w.w && row >= w.y && row <= w.y + w.h) {
-          this.state.zone = w.targetZone;
-          this.state.player.x = w.targetX * this.tileSize;
-          this.state.player.y = w.targetY * this.tileSize;
-          this.state.player.dir = w.dir || this.state.player.dir;
-          if (!this.state.visitedZones.includes(w.targetZone)) {
-            this.state.visitedZones.push(w.targetZone);
-          }
-          this.zoneFade = 1;
-          const nextZone = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
-          this.showZoneBanner(nextZone.name, nextZone.subtitle);
-          this.sound.playZoneTransition();
-          this.saveProgress();
-          this.emitStateUpdate();
+          this.triggerWarp(w);
           return;
         }
       }
@@ -613,10 +638,15 @@
       const ts = this.tileSize;
       const lightSources = [];
 
-      // 1a. Draw Ground Base + Themed Backdrop (pink clouds / ocean bubbles / sunlit meadow)
-      ctx.fillStyle = theme.ground.base;
-      ctx.fillRect(0, 0, this.width, this.height);
-      this.drawThemeBackdrop(ctx, theme);
+      // 1a. Draw Ground Base + Themed Backdrop (or cozy dark surround for interiors)
+      if (zoneDef.isInterior) {
+        ctx.fillStyle = theme.id === "bubblegum" ? "#1c1326" : theme.id === "ocean" ? "#0f172b" : "#11161d";
+        ctx.fillRect(0, 0, this.width, this.height);
+      } else {
+        ctx.fillStyle = theme.ground.base;
+        ctx.fillRect(0, 0, this.width, this.height);
+        this.drawThemeBackdrop(ctx, theme);
+      }
 
       // 1b. Draw Non-Cottage Tiles & collect cottage clusters (RRRR spans)
       const cottages = [];
@@ -625,12 +655,25 @@
           const ch = zoneDef.map[r][c];
           const x = c * ts;
           const y = r * ts;
-          if (ch === "R" && (c === 0 || zoneDef.map[r][c - 1] !== "R")) {
-            let span = 0;
-            while (c + span < this.cols && zoneDef.map[r][c + span] === "R") span++;
-            cottages.push({ col: c, row: r, span });
+          if (zoneDef.isInterior) {
+            this.drawInteriorTile(ctx, theme, ch, x, y, c, r, lightSources);
+          } else {
+            if (ch === "R" && (c === 0 || zoneDef.map[r][c - 1] !== "R")) {
+              let span = 0;
+              while (c + span < this.cols && zoneDef.map[r][c + span] === "R") span++;
+              let doorCol = c + 1;
+              if (r + 2 < this.rows) {
+                for (let dc = c; dc < c + span; dc++) {
+                  if (zoneDef.map[r + 2][dc] === "d") {
+                    doorCol = dc;
+                    break;
+                  }
+                }
+              }
+              cottages.push({ col: c, row: r, span, doorCol });
+            }
+            this.drawTile(ctx, zoneDef, theme, ch, x, y, c, r, lightSources);
           }
-          this.drawTile(ctx, zoneDef, theme, ch, x, y, c, r, lightSources);
         }
       }
 
@@ -707,14 +750,22 @@
         ctx.restore();
       }
 
-      // 7. Interactive prompt pill above nearby NPC or Sign
+      // 7. Interactive prompt pill above nearby NPC, Sign, or Enterable Door
       if (this.nearbyTarget && !this.paused) {
         const tx = this.nearbyTarget.x;
         const ty = this.nearbyTarget.y - 34;
-        const label =
-          this.nearbyTarget.type === "npc"
-            ? `[E] ${this.nearbyTarget.data.name}`
-            : "[E] Read Sign";
+        let label = "[E] Read Sign";
+        if (this.nearbyTarget.type === "npc") {
+          label = `[E] ${this.nearbyTarget.data.name}`;
+        } else if (this.nearbyTarget.type === "door") {
+          const w = this.nearbyTarget.data;
+          if (w.isExit) {
+            const target = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
+            label = `[E] Exit to ${target ? target.name : "Outside"}`;
+          } else {
+            label = `[E] Enter ${w.doorLabel || "House"}`;
+          }
+        }
         ctx.save();
         ctx.font = "600 12px system-ui, -apple-system, sans-serif";
         const w = ctx.measureText(label).width + 18;
@@ -860,21 +911,205 @@
       if (cot.span >= 4) {
         // Two overlapping/side-by-side pointed-roof houses matching the reference banners!
         if (theme.id === "bubblegum") {
-          // Tall back-right house + tall front-left house + cozy shorter center cottage
           this.drawSingleHouse(ctx, baseX + baseW * 0.48, bottomY - 6, baseW * 0.46, 56, 48, theme.house.backWall, theme.house.backRoof, theme, false, lightSources);
-          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.46, 62, 52, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.46, 62, 52, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
           this.drawSingleHouse(ctx, baseX + baseW * 0.34, bottomY + 2, baseW * 0.34, 28, 38, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
         } else if (theme.id === "ocean") {
-          // Two taller pastel-pink-roofed houses + cozy low house on left (matches Water Ocean banner)
-          this.drawSingleHouse(ctx, baseX + baseW * 0.48, bottomY - 4, baseW * 0.46, 60, 48, theme.house.backWall, theme.house.backRoof, theme, true, lightSources);
+          this.drawSingleHouse(ctx, baseX + baseW * 0.48, bottomY - 4, baseW * 0.46, 60, 48, theme.house.backWall, theme.house.backRoof, theme, false, lightSources);
           this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.42, 34, 42, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
         } else {
-          // Forest: classic pair of tall grey houses with dark olive/espresso triangular roofs
           this.drawSingleHouse(ctx, baseX + baseW * 0.46, bottomY - 6, baseW * 0.48, 60, 52, theme.house.backWall, theme.house.backRoof, theme, false, lightSources);
-          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.48, 62, 54, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.48, 62, 54, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
         }
       } else {
-        this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW - 8, 56, 46, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+        this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW - 8, 56, 46, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
+      }
+
+      // Draw clearly aligned, warm glowing enterable doorway + welcome mat directly on the cottage's 'd' tile
+      const doorCenterX = (cot.doorCol !== undefined ? cot.doorCol + 0.5 : cot.col + 1.5) * ts;
+      const doorW = 24;
+      const doorH = 28;
+      // Welcome mat / stepping stone
+      ctx.fillStyle = "rgba(255, 232, 165, 0.35)";
+      this.roundRect(ctx, doorCenterX - 15, bottomY - 2, 30, 8, 3);
+      ctx.fill();
+      // Wooden arched doorframe
+      ctx.fillStyle = theme.house.door;
+      this.roundRect(ctx, doorCenterX - doorW / 2, bottomY - doorH, doorW, doorH, 6);
+      ctx.fill();
+      // Warm cozy interior light peeking inside the door
+      ctx.fillStyle = "rgba(255, 226, 130, 0.55)";
+      this.roundRect(ctx, doorCenterX - doorW / 2 + 4, bottomY - doorH + 4, doorW - 8, doorH - 6, 4);
+      ctx.fill();
+      // Brass doorknob
+      ctx.fillStyle = "#ffe596";
+      ctx.beginPath();
+      ctx.arc(doorCenterX + 5, bottomY - 12, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Warm window above door if room allows
+      ctx.fillStyle = theme.house.windowGlow;
+      this.roundRect(ctx, doorCenterX - 7, bottomY - doorH - 18, 14, 11, 3);
+      ctx.fill();
+      lightSources.push({ x: doorCenterX, y: bottomY - 8, r: 54, color: theme.lantern.glow });
+    }
+
+    drawInteriorTile(ctx, theme, ch, x, y, c, r, lightSources) {
+      const ts = this.tileSize;
+      if (ch === "#") return;
+
+      // Theme-harmonized cozy indoor palette
+      const rugMain = theme.id === "bubblegum" ? "#8b3f82" : theme.id === "ocean" ? "#2e4b8a" : "#2e5c4a";
+      const rugTrim = theme.id === "bubblegum" ? "#f0a6e8" : theme.id === "ocean" ? "#a6d2ff" : "#e6b85c";
+      const wallMain = theme.id === "bubblegum" ? "#5a3d6b" : theme.id === "ocean" ? "#34466b" : "#5c422c";
+      const wallTop = theme.id === "bubblegum" ? "#77528c" : theme.id === "ocean" ? "#4a6191" : "#78573b";
+
+      // Base warm oak floorboard for all walkable tiles & furniture bases
+      const plankAlt = (c + r) % 2 === 0;
+      ctx.fillStyle = plankAlt ? "#6b4c33" : "#63462e";
+      ctx.fillRect(x, y, ts, ts);
+      ctx.fillStyle = "rgba(32, 18, 8, 0.22)";
+      ctx.fillRect(x, y + ts - 2, ts, 2);
+      ctx.fillRect(x + (r % 2 === 0 ? 18 : 8), y, 1.5, ts);
+
+      if (ch === "F") return;
+
+      if (ch === "C") {
+        // Cozy woven rug
+        ctx.fillStyle = rugMain;
+        ctx.fillRect(x, y, ts, ts);
+        ctx.fillStyle = rugTrim;
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(x + 4, y + 4, ts - 8, ts - 8);
+        ctx.globalAlpha = 1;
+        return;
+      }
+
+      if (ch === "E") {
+        // Exit doorway threshold & welcome mat
+        ctx.fillStyle = "#3a2718";
+        ctx.fillRect(x, y, ts, ts);
+        ctx.fillStyle = "#e6b85c";
+        ctx.globalAlpha = 0.35 + Math.sin(this.elapsed * 3) * 0.1;
+        this.roundRect(ctx, x + 3, y + 6, ts - 6, ts - 12, 6);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = "#ffe199";
+        ctx.lineWidth = 1.5;
+        this.roundRect(ctx, x + 4, y + 7, ts - 8, ts - 14, 5);
+        ctx.stroke();
+        lightSources.push({ x: x + ts / 2, y: y + ts / 2, r: 65, color: "rgba(255, 224, 140, 0.35)" });
+        return;
+      }
+
+      if (ch === "W") {
+        // Cozy timber/stone room wall
+        ctx.fillStyle = wallMain;
+        ctx.fillRect(x, y, ts, ts);
+        ctx.fillStyle = wallTop;
+        ctx.fillRect(x, y, ts, 10);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+        ctx.fillRect(x, y + ts - 5, ts, 5);
+        return;
+      }
+
+      if (ch === "B") {
+        // Tall bookshelf filled with colorful anatomy volumes
+        ctx.fillStyle = "#472d1b";
+        this.roundRect(ctx, x + 2, y + 2, ts - 4, ts - 4, 4);
+        ctx.fill();
+        ctx.fillStyle = "#2b190d";
+        ctx.fillRect(x + 5, y + 6, ts - 10, 12);
+        ctx.fillRect(x + 5, y + 21, ts - 10, 12);
+        const bookColors = ["#d9534f", "#57d9d2", "#e6b85c", "#9b6dff", "#4fd19b", "#f0a06c"];
+        for (let rowIdx = 0; rowIdx < 2; rowIdx++) {
+          const by = rowIdx === 0 ? y + 7 : y + 22;
+          for (let i = 0; i < 5; i++) {
+            ctx.fillStyle = bookColors[(c + r + rowIdx * 3 + i) % bookColors.length];
+            ctx.fillRect(x + 6 + i * 5.5, by, 4.2, 10);
+          }
+        }
+        return;
+      }
+
+      if (ch === "T") {
+        // Wooden study desk with parchment scroll & inkwell
+        ctx.fillStyle = "#8a5c38";
+        this.roundRect(ctx, x + 3, y + 5, ts - 6, ts - 10, 5);
+        ctx.fill();
+        ctx.strokeStyle = "#4d311c";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Open anatomy parchment
+        ctx.fillStyle = "#f5e9cf";
+        ctx.fillRect(x + 9, y + 11, 15, 16);
+        ctx.fillStyle = "#9c8260";
+        ctx.fillRect(x + 11, y + 14, 10, 2);
+        ctx.fillRect(x + 11, y + 18, 9, 2);
+        ctx.fillRect(x + 11, y + 22, 7, 2);
+        // Inkpot
+        ctx.fillStyle = "#232a36";
+        ctx.beginPath();
+        ctx.arc(x + 29, y + 15, 3, 0, Math.PI * 2);
+        ctx.fill();
+        return;
+      }
+
+      if (ch === "H") {
+        // Stone fireplace hearth with animated warm crackling fire!
+        ctx.fillStyle = "#626a75";
+        this.roundRect(ctx, x + 1, y + 2, ts - 2, ts - 4, 5);
+        ctx.fill();
+        ctx.fillStyle = "#231a18";
+        this.roundRect(ctx, x + 7, y + 10, ts - 14, ts - 14, 4);
+        ctx.fill();
+        const flicker = Math.sin(this.elapsed * 9 + c * 2) * 2.2;
+        ctx.fillStyle = "#ff7828";
+        ctx.beginPath();
+        ctx.arc(x + 20, y + 24, 8 + flicker * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe375";
+        ctx.beginPath();
+        ctx.arc(x + 20, y + 26, 4.5 + flicker * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x: x + 20, y: y + 22, r: 145 + flicker * 4, color: "rgba(255, 175, 80, 0.45)" });
+        return;
+      }
+
+      if (ch === "P") {
+        // Apothecary / anatomical specimen shelf
+        ctx.fillStyle = "#4d3522";
+        this.roundRect(ctx, x + 3, y + 4, ts - 6, ts - 8, 5);
+        ctx.fill();
+        // Glowing flasks & specimen jars
+        ctx.fillStyle = "#57d9d2";
+        ctx.beginPath();
+        ctx.arc(x + 12, y + 16, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff7eb6";
+        ctx.beginPath();
+        ctx.arc(x + 21, y + 22, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe082";
+        ctx.beginPath();
+        ctx.arc(x + 29, y + 15, 4, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x: x + 20, y: y + 18, r: 58, color: "rgba(120, 230, 220, 0.25)" });
+        return;
+      }
+
+      if (ch === "l") {
+        // Indoor brass floor candelabra
+        ctx.fillStyle = "#a67d38";
+        ctx.beginPath();
+        ctx.arc(x + 20, y + 28, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(x + 18, y + 12, 4, 16);
+        const flicker = Math.sin(this.elapsed * 6 + c * 3) * 0.1 + 0.92;
+        ctx.fillStyle = "#ffe58a";
+        ctx.beginPath();
+        ctx.arc(x + 20, y + 11, 6 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x: x + 20, y: y + 14, r: 120 * flicker, color: "rgba(255, 218, 120, 0.42)" });
       }
     }
 
@@ -1074,7 +1309,23 @@
       ctx.ellipse(x, y + 13, 12, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (npc.role === "relic") {
+      if (npc.role === "lectern") {
+        // Ornate glowing study lectern with open golden book
+        ctx.fillStyle = "#5c3b20";
+        ctx.fillRect(x - 5, y - 4, 10, 16);
+        ctx.fillRect(x - 12, y + 9, 24, 5);
+        ctx.fillStyle = "#7a502d";
+        this.roundRect(ctx, x - 16, y - 16 + bob * 0.4, 32, 16, 4);
+        ctx.fill();
+        // Open glowing pages
+        ctx.fillStyle = "#fff5d6";
+        ctx.fillRect(x - 13, y - 14 + bob * 0.4, 12, 11);
+        ctx.fillRect(x + 1, y - 14 + bob * 0.4, 12, 11);
+        ctx.strokeStyle = npc.colors.trim;
+        ctx.lineWidth = 1.6;
+        ctx.strokeRect(x - 13, y - 14 + bob * 0.4, 26, 11);
+        lightSources.push({ x, y: y - 8, r: 115, color: "rgba(87, 217, 210, 0.42)" });
+      } else if (npc.role === "relic") {
         // Whispering Runestone sprite
         ctx.fillStyle = npc.colors.cloak;
         ctx.beginPath();
@@ -1143,11 +1394,12 @@
       const isElderVictoryReady =
         npc.id === "npc_elder_veyra" && this.state.seals.length >= 3 && !this.state.victoryTriggered;
       const isArchivistActive = npc.role === "archivist" && this.state.reviewQueue.length > 0;
+      const isLectern = npc.role === "lectern";
 
-      if (isArchivistActive || isElderVictoryReady || (!completed && npc.role !== "archivist")) {
+      if (isLectern || isArchivistActive || isElderVictoryReady || (!completed && npc.role !== "archivist")) {
         const badgeY = y - 27 + Math.sin(this.elapsed * 4 + x) * 2.5;
         ctx.save();
-        ctx.fillStyle = isArchivistActive ? "#57d9d2" : npc.role === "guardian" || isElderVictoryReady ? "#ffd25a" : "#f0c869";
+        ctx.fillStyle = isLectern || isArchivistActive ? "#57d9d2" : npc.role === "guardian" || isElderVictoryReady ? "#ffd25a" : "#f0c869";
         ctx.beginPath();
         ctx.arc(x, badgeY, 8, 0, Math.PI * 2);
         ctx.fill();
@@ -1155,7 +1407,7 @@
         ctx.font = "800 12px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(isArchivistActive ? "?" : "!", x, badgeY + 0.5);
+        ctx.fillText(isLectern ? "✦" : isArchivistActive ? "?" : "!", x, badgeY + 0.5);
         ctx.restore();
       }
     }
@@ -1240,8 +1492,8 @@
       }
       ctx.restore();
 
-      // Subtle dreamy mist wisps that fade as Seals are restored
-      if (!this.state.victoryTriggered) {
+      // Subtle dreamy mist wisps outdoors only (cozy & crisp indoors!)
+      if (!zoneDef.isInterior && !this.state.victoryTriggered) {
         const fogOpacity = Math.max(0.02, 0.14 - sealsFactor * 0.1);
         ctx.save();
         ctx.globalAlpha = fogOpacity;
@@ -1266,13 +1518,17 @@
       ctx.textBaseline = "middle";
 
       for (const w of zoneDef.warps || []) {
+        if (w.isDoor) continue;
         const cx = (w.x + w.w / 2) * this.tileSize;
         const cy = (w.y + w.h / 2) * this.tileSize;
         const target = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
         let text = "";
         let tx = cx;
         let ty = cy;
-        if (w.y === 0) {
+        if (w.isExit) {
+          text = `▼ Exit to ${target ? target.name : "Outside"}`;
+          ty = cy + 34;
+        } else if (w.y === 0) {
           text = `▲ ${target.name}`;
           ty = 15;
         } else if (w.y >= this.rows - 1) {

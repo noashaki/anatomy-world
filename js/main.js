@@ -627,6 +627,15 @@
   // ================= PORTRAIT GENERATOR =================
   function buildNpcPortraitSvg(npc) {
     const c = npc.colors || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
+    if (npc.role === "lectern") {
+      return `<svg viewBox="0 0 64 64" width="48" height="48">
+        <rect x="26" y="34" width="12" height="22" rx="2" fill="#5c3b20"/>
+        <rect x="16" y="52" width="32" height="6" rx="2" fill="#472d1b"/>
+        <rect x="10" y="14" width="44" height="24" rx="5" fill="#7a502d" stroke="${c.trim}" stroke-width="2"/>
+        <rect x="14" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
+        <rect x="33" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
+      </svg>`;
+    }
     if (npc.role === "relic") {
       return `<svg viewBox="0 0 64 64" width="48" height="48">
         <polygon points="32,6 50,54 14,54" fill="${c.cloak}" stroke="${c.trim}" stroke-width="2.5"/>
@@ -725,6 +734,42 @@
           btnEncContinue.textContent = "Close";
         }
       }
+      return;
+    }
+
+    // Special Case 2b: Endless Study Lectern inside Archivist's Library (Unlimited Deck Practice)
+    if (npc.role === "lectern") {
+      const deckIds = ((state.deckMeta && state.deckMeta.deckIds) || Object.keys(state.questionMap)).filter(
+        (id) => Boolean(state.questionMap[id])
+      );
+      const reviewFirst = state.reviewQueue.filter((id) => state.questionMap[id]);
+      const unmastered = deckIds.filter((id) => {
+        const m = state.mastery[id];
+        return (!m || !m.mastered) && !reviewFirst.includes(id);
+      });
+      const pool = [...reviewFirst, ...unmastered];
+      // If everything is mastered, shuffle full deck for endless continuous study
+      const fallbackPool = deckIds.slice().sort(() => Math.random() - 0.5);
+      const qIds = [];
+      for (const id of [...pool, ...fallbackPool]) {
+        if (!qIds.includes(id)) qIds.push(id);
+        if (qIds.length >= 5) break;
+      }
+      activeEncounter = {
+        type: "questions",
+        npc,
+        questionIds: qIds,
+        currentIndex: 0,
+        correctCount: 0,
+        isReview: true
+      };
+      encNarrativeView.hidden = false;
+      encQuestionView.hidden = true;
+      encNarrativeText.textContent =
+        unmastered.length > 0
+          ? `The Endless Study Lectern opens to a fresh set of ${qIds.length} cards (${unmastered.length} unmastered remaining in your deck). Ready to study?`
+          : `All cards in your deck are mastered! The Lectern has prepared a shuffled refresher set of ${qIds.length} cards for endless practice.`;
+      btnEncContinue.textContent = "Begin Study Session";
       return;
     }
 
@@ -1159,13 +1204,17 @@
       { id: "cardia", cls: "map-pos-cardia", seal: "seal_flow", sealLabel: "❤️ Seal of Flow" }
     ];
 
+    const currentZoneDef = AW.WorldData.ZONES[state.zone];
+    const effectiveVillage = (currentZoneDef && currentZoneDef.parentZone) || state.zone;
+    const isIndoors = Boolean(currentZoneDef && currentZoneDef.isInterior);
+
     const html = nodes
       .map((n) => {
         const z = AW.WorldData.ZONES[n.id];
-        const isCurrent = state.zone === n.id;
+        const isCurrent = effectiveVillage === n.id;
         const hasSeal = n.seal && state.seals.includes(n.seal);
         const pill = isCurrent
-          ? `<span class="pill pill-gold">You Are Here</span>`
+          ? `<span class="pill pill-gold">${isIndoors ? `Indoors: ${escapeHtml(currentZoneDef.name)}` : "You Are Here"}</span>`
           : hasSeal
           ? `<span class="pill pill-emerald">Seal Claimed</span>`
           : `<span class="pill pill-muted">${n.sealLabel}</span>`;
