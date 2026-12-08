@@ -63,6 +63,19 @@
       }));
 
       this.sparkles = [];
+      this.floatingTexts = [];
+      this.shakeTimer = 0;
+      this.shakeIntensity = 0;
+      this.petPos = { x: 12 * this.tileSize - 24, y: 11.4 * this.tileSize };
+      this.streakTrailTimer = 0;
+      this.wildlife = Array.from({ length: 8 }, (_, i) => ({
+        x: ((i * 123 + 70) % (this.width - 80)) + 40,
+        y: ((i * 87 + 60) % (this.height - 80)) + 40,
+        vx: (i % 2 === 0 ? 1 : -1) * (18 + (i % 3) * 9),
+        vy: ((i % 3) - 1) * 8,
+        phase: i * 1.15,
+        hue: i % 4
+      }));
       this.state = null;
       this.nearbyTarget = null;
     }
@@ -78,6 +91,7 @@
       if (!WD.MAP_THEMES || !WD.MAP_THEMES[themeId]) return;
       if (!this.state) return;
       this.state.mapTheme = themeId;
+      this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : themeId);
       const theme = WD.MAP_THEMES[themeId];
       const zoneDef = WD.ZONES[this.state.zone];
       if (zoneDef) {
@@ -85,6 +99,31 @@
       }
       this.saveProgress();
       this.emitStateUpdate();
+    }
+
+    ensureStateDefaults(state) {
+      if (!state) return state;
+      if (!Number.isFinite(state.coins)) state.coins = 0;
+      if (!Number.isFinite(state.streak)) state.streak = 0;
+      if (!Number.isFinite(state.bestStreak)) state.bestStreak = 0;
+      if (!Number.isFinite(state.lightningBest)) state.lightningBest = 0;
+      if (!Array.isArray(state.openedChests)) state.openedChests = [];
+      if (!state.cosmetics) {
+        state.cosmetics = {
+          cloak: "emerald",
+          hat: "hood",
+          pet: "none",
+          owned: ["cloak:emerald", "hat:hood", "pet:none"],
+          decor: []
+        };
+      } else {
+        if (!state.cosmetics.cloak) state.cosmetics.cloak = "emerald";
+        if (!state.cosmetics.hat) state.cosmetics.hat = "hood";
+        if (!state.cosmetics.pet) state.cosmetics.pet = "none";
+        if (!Array.isArray(state.cosmetics.owned)) state.cosmetics.owned = ["cloak:emerald", "hat:hood", "pet:none"];
+        if (!Array.isArray(state.cosmetics.decor)) state.cosmetics.decor = [];
+      }
+      return state;
     }
 
     createFreshState(deck, mapTheme = "forest") {
@@ -123,15 +162,29 @@
         // mastery[questionId] = { attempts, correct, mastered, needsReview }
         mastery: {},
         reviewQueue: [],
-        visitedZones: ["crossroads"]
+        visitedZones: ["crossroads"],
+        coins: 0,
+        streak: 0,
+        bestStreak: 0,
+        lightningBest: 0,
+        openedChests: [],
+        cosmetics: {
+          cloak: "emerald",
+          hat: "hood",
+          pet: "none",
+          owned: ["cloak:emerald", "hat:hood", "pet:none"],
+          decor: []
+        }
       };
     }
 
     startNewGame(deck, mapTheme = "forest") {
-      this.state = this.createFreshState(deck, mapTheme);
+      this.state = this.ensureStateDefaults(this.createFreshState(deck, mapTheme));
       this.keys = {};
       this.touchDir = { x: 0, y: 0 };
       this.warpCooldown = 0;
+      this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
+      this.sound.setTheme(this.state.mapTheme);
       this.saveProgress();
       this.running = true;
       this.paused = false;
@@ -154,10 +207,12 @@
           parsed.player.y = 11.4 * this.tileSize;
         }
         if (!parsed.mapTheme || !WD.MAP_THEMES[parsed.mapTheme]) parsed.mapTheme = "forest";
-        this.state = parsed;
+        this.state = this.ensureStateDefaults(parsed);
         this.keys = {};
         this.touchDir = { x: 0, y: 0 };
         this.warpCooldown = 0;
+        this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
+        this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : this.state.mapTheme);
         this.running = true;
         this.paused = false;
         const zoneDef = WD.ZONES[this.state.zone];
@@ -267,6 +322,127 @@
       }
     }
 
+    addFloatingText(x, y, text, color = "#ffe58a") {
+      this.floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        life: 1.6,
+        maxLife: 1.6
+      });
+    }
+
+    triggerScreenShake(intensity = 6, duration = 0.25) {
+      if (this.reducedMotion) return;
+      this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+      this.shakeTimer = Math.max(this.shakeTimer, duration);
+    }
+
+    getMasteryRatio() {
+      const stats = this.getMasteryStats();
+      return stats.total > 0 ? stats.mastered / stats.total : 0;
+    }
+
+    isSecretSanctuaryUnlocked() {
+      if (!this.state) return false;
+      return (
+        this.state.victoryTriggered ||
+        this.state.seals.length >= 2 ||
+        this.getMasteryRatio() >= 0.5
+      );
+    }
+
+    getStreakMultiplier() {
+      const s = (this.state && this.state.streak) || 0;
+      if (s >= 8) return 3;
+      if (s >= 5) return 2;
+      if (s >= 3) return 1.5;
+      return 1;
+    }
+
+    getScholarRank() {
+      const stats = this.getMasteryStats();
+      const score = stats.mastered * 2 + (this.state ? this.state.seals.length * 8 + this.state.openedChests.length * 3 : 0);
+      if (score >= 70) return { title: "Grand Archivist", icon: "👑", level: 5 };
+      if (score >= 42) return { title: "Master Scholar", icon: "🌟", level: 4 };
+      if (score >= 22) return { title: "Anatomist", icon: "🧬", level: 3 };
+      if (score >= 8) return { title: "Apprentice Healer", icon: "🌿", level: 2 };
+      return { title: "Novice Seeker", icon: "🏮", level: 1 };
+    }
+
+    openChest(chest) {
+      if (!this.state || !chest) return null;
+      if (this.state.openedChests.includes(chest.id)) return null;
+      this.state.openedChests.push(chest.id);
+      const coinsEarned = chest.coins || 35;
+      const hintsEarned = chest.hints || 0;
+      this.state.coins += coinsEarned;
+      this.state.hints += hintsEarned;
+      const cx = chest.x * this.tileSize;
+      const cy = chest.y * this.tileSize;
+      this.sound.playChestOpen();
+      this.triggerScreenShake(5, 0.22);
+      this.spawnSparkles(cx, cy, "#ffe58a", 28);
+      this.addFloatingText(cx, cy - 16, `+${coinsEarned} 🪙${hintsEarned ? ` +${hintsEarned} ✨` : ""}`, "#ffe58a");
+      this.saveProgress();
+      this.emitStateUpdate();
+      return { coinsEarned, hintsEarned };
+    }
+
+    buyOrEquipItem(category, itemId) {
+      if (!this.state) return { ok: false, reason: "No active game." };
+      const WD = window.AnatomyWorld.WorldData;
+      const list = WD.SHOP_ITEMS && WD.SHOP_ITEMS[category];
+      if (!list) return { ok: false, reason: "Unknown shop category." };
+      const item = list.find((it) => it.id === itemId);
+      if (!item) return { ok: false, reason: "Item not found." };
+
+      const key = `${category === "cloaks" ? "cloak" : category === "hats" ? "hat" : category === "pets" ? "pet" : "decor"}:${item.id}`;
+      const isOwned = item.cost === 0 || this.state.cosmetics.owned.includes(key) || (category === "decor" && this.state.cosmetics.decor.includes(item.id));
+
+      if (!isOwned) {
+        if (this.state.coins < item.cost) {
+          return { ok: false, reason: `Need ${item.cost - this.state.coins} more Gold Coins!` };
+        }
+        this.state.coins -= item.cost;
+        this.state.cosmetics.owned.push(key);
+        this.sound.playChestOpen();
+        this.spawnSparkles(this.state.player.x, this.state.player.y, "#ffe58a", 24);
+      } else {
+        this.sound.playInteract();
+      }
+
+      if (category === "cloaks") this.state.cosmetics.cloak = item.id;
+      else if (category === "hats") this.state.cosmetics.hat = item.id;
+      else if (category === "pets") {
+        this.state.cosmetics.pet = item.id;
+        this.petPos = { x: this.state.player.x - 22, y: this.state.player.y };
+      } else if (category === "decor" && !this.state.cosmetics.decor.includes(item.id)) {
+        this.state.cosmetics.decor.push(item.id);
+      }
+
+      this.saveProgress();
+      this.emitStateUpdate();
+      return { ok: true, purchased: !isOwned, item };
+    }
+
+    fastTravelTo(zoneId) {
+      const WD = window.AnatomyWorld.WorldData;
+      const spawn = WD.FAST_TRAVEL_SPAWNS && WD.FAST_TRAVEL_SPAWNS[zoneId];
+      const zoneDef = WD.ZONES && WD.ZONES[zoneId];
+      if (!spawn || !zoneDef || !this.state) return false;
+      if (zoneId === "sanctuary" && !this.isSecretSanctuaryUnlocked()) return false;
+      this.triggerWarp({
+        targetZone: zoneId,
+        targetX: spawn.x,
+        targetY: spawn.y,
+        dir: spawn.dir
+      });
+      this.spawnSparkles(this.state.player.x, this.state.player.y, "#57d9d2", 26);
+      return true;
+    }
+
     emitStateUpdate() {
       if (this.cb.onStateChange && this.state) {
         try {
@@ -325,8 +501,9 @@
       return { mastered, total: ids.length, needsReview, attempts, correct };
     }
 
-    recordAnswer(questionId, isCorrect, selfRating) {
-      if (!this.state) return;
+    recordAnswer(questionId, isCorrect, selfRating, opts) {
+      if (!this.state) return { coinsEarned: 0, streak: 0, multiplier: 1 };
+      const options = opts || {};
       const cur = this.state.mastery[questionId] || {
         attempts: 0,
         correct: 0,
@@ -340,14 +517,36 @@
         cur.lastRating = selfRating;
         cur.bestRating = cur.bestRating === null ? selfRating : Math.max(cur.bestRating, selfRating);
       }
+      let coinsEarned = 0;
+      let multiplier = 1;
       if (isCorrect) {
         cur.correct += 1;
         cur.mastered = true;
         cur.needsReview = false;
         this.state.reviewQueue = this.state.reviewQueue.filter((id) => id !== questionId);
-        this.sound.playCorrect();
+        this.state.streak = (this.state.streak || 0) + 1;
+        this.state.bestStreak = Math.max(this.state.bestStreak || 0, this.state.streak);
+        multiplier = this.getStreakMultiplier();
+        const baseCoins = options.isLightning ? 10 : options.isReview ? 12 : 15;
+        coinsEarned = Math.round(baseCoins * multiplier);
+        this.state.coins = (this.state.coins || 0) + coinsEarned;
+        if (options.isBoss) {
+          this.sound.playShieldCrack();
+          this.triggerScreenShake(6, 0.2);
+        } else if (this.state.streak === 3 || this.state.streak === 5 || this.state.streak === 8) {
+          this.sound.playStreakUp();
+        } else {
+          this.sound.playCorrect();
+        }
+        this.addFloatingText(
+          this.state.player.x,
+          this.state.player.y - 24,
+          `+${coinsEarned} 🪙${multiplier > 1 ? ` (${multiplier}x)` : ""}`,
+          "#ffe58a"
+        );
       } else {
         cur.needsReview = true;
+        this.state.streak = 0;
         if (!this.state.reviewQueue.includes(questionId)) {
           this.state.reviewQueue.push(questionId);
         }
@@ -356,6 +555,7 @@
       this.state.mastery[questionId] = cur;
       this.saveProgress();
       this.emitStateUpdate();
+      return { coinsEarned, streak: this.state.streak, multiplier };
     }
 
     useHint() {
@@ -410,16 +610,21 @@
       } else if (npc.role === "guardian" && npc.sealId) {
         if (!this.state.seals.includes(npc.sealId)) {
           this.state.seals.push(npc.sealId);
+          this.state.coins += 60;
           sealAwarded = npc.sealName;
           this.sound.playSealUnlocked();
-          this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#ffe38c", 32);
+          this.triggerScreenShake(8, 0.35);
+          this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#ffe38c", 42);
+          this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 24, "+60 🪙 SEAL CLAIMED!", "#ffe38c");
         }
       } else if (firstTime) {
         this.state.hints += 1;
+        this.state.coins += 20;
         if (npc.questId && !this.state.completedQuests.includes(npc.questId)) {
           this.state.completedQuests.push(npc.questId);
         }
         this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#96e8ff", 18);
+        this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 20, "+20 🪙", "#ffe58a");
       }
 
       this.saveProgress();
@@ -475,6 +680,20 @@
       }
 
       if (!best) {
+        const chests = (window.AnatomyWorld.WorldData.CHESTS_BY_ZONE || {})[this.state.zone] || [];
+        for (const chest of chests) {
+          if (this.state.openedChests.includes(chest.id)) continue;
+          const cx = chest.x * this.tileSize;
+          const cy = chest.y * this.tileSize;
+          const d = Math.hypot(p.x - cx, p.y - cy);
+          if (d < 56) {
+            best = { type: "chest", data: chest, x: cx, y: cy };
+            break;
+          }
+        }
+      }
+
+      if (!best) {
         const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
         for (const sign of zoneDef.signs || []) {
           const sx = (sign.x + 0.5) * this.tileSize;
@@ -490,12 +709,12 @@
       if (!best) {
         const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
         for (const w of zoneDef.warps || []) {
-          if (!w.isDoor && !w.isExit) continue;
+          if (!w.isDoor && !w.isExit && !w.isSecretPortal) continue;
           const wx = (w.x + w.w / 2) * this.tileSize;
           const wy = (w.y + w.h / 2) * this.tileSize;
           const d = Math.hypot(p.x - wx, p.y - wy);
-          if (d < 62) {
-            best = { type: "door", data: w, x: wx, y: wy };
+          if (d < 66) {
+            best = { type: w.isSecretPortal ? "secret_portal" : "door", data: w, x: wx, y: wy };
             break;
           }
         }
@@ -512,8 +731,21 @@
         this.triggerWarp(target.data);
         return;
       }
+      if (target.type === "secret_portal") {
+        if (this.isSecretSanctuaryUnlocked()) {
+          this.triggerWarp(target.data);
+        } else if (this.cb.onSignRead) {
+          this.sound.playInteract();
+          this.cb.onSignRead(
+            "The Starlight Sanctuary gate shimmers behind an arcane seal. Master 50% of your study deck OR claim 2 Seals of Mastery to unlock this hidden realm!"
+          );
+        }
+        return;
+      }
       this.sound.playInteract();
-      if (target.type === "npc" && this.cb.onNpcInteract) {
+      if (target.type === "chest" && this.cb.onChestInteract) {
+        this.cb.onChestInteract(target.data);
+      } else if (target.type === "npc" && this.cb.onNpcInteract) {
         this.cb.onNpcInteract(target.data);
       } else if (target.type === "sign" && this.cb.onSignRead) {
         this.cb.onSignRead(target.data.text);
@@ -526,12 +758,14 @@
       this.state.player.x = w.targetX * this.tileSize;
       this.state.player.y = w.targetY * this.tileSize;
       this.state.player.dir = w.dir || this.state.player.dir;
+      this.petPos = { x: this.state.player.x - 22, y: this.state.player.y };
       this.warpCooldown = 0.25;
       if (!this.state.visitedZones.includes(w.targetZone)) {
         this.state.visitedZones.push(w.targetZone);
       }
       this.zoneFade = 1;
       const nextZone = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
+      this.sound.setTheme(w.targetZone === "sanctuary" ? "sanctuary" : this.state.mapTheme);
       if (nextZone) {
         this.showZoneBanner(nextZone.name, nextZone.subtitle);
       }
@@ -547,6 +781,7 @@
       const row = this.state.player.y / this.tileSize;
 
       for (const w of zoneDef.warps || []) {
+        if (w.isSecretPortal && !this.isSecretSanctuaryUnlocked()) continue;
         if (col >= w.x && col <= w.x + w.w && row >= w.y && row <= w.y + w.h) {
           this.triggerWarp(w);
           return;
@@ -559,8 +794,9 @@
       if (this.warpCooldown > 0) this.warpCooldown = Math.max(0, this.warpCooldown - dt);
       if (this.zoneFade > 0) this.zoneFade = Math.max(0, this.zoneFade - dt * 2.4);
       if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
+      if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - dt);
 
-      // Update ambient motes & themed clouds/bubbles
+      // Update ambient motes, themed clouds/bubbles, & living wildlife
       if (!this.reducedMotion) {
         for (const m of this.motes) {
           m.x += (m.vx + Math.sin(this.elapsed + m.phase) * 6) * dt;
@@ -582,9 +818,17 @@
             b.y = this.height + b.r + 20;
           }
         }
+        for (const w of this.wildlife) {
+          w.x += w.vx * dt;
+          w.y += (w.vy + Math.sin(this.elapsed * 2.4 + w.phase) * 14) * dt;
+          if (w.x < -24) w.x = this.width + 24;
+          if (w.x > this.width + 24) w.x = -24;
+          if (w.y < 24) w.y = this.height - 24;
+          if (w.y > this.height - 24) w.y = 24;
+        }
       }
 
-      // Update sparkles
+      // Update sparkles & floating popups
       for (let i = this.sparkles.length - 1; i >= 0; i--) {
         const sp = this.sparkles[i];
         sp.x += sp.vx * dt;
@@ -593,6 +837,12 @@
         sp.vy *= 0.96;
         sp.life -= dt;
         if (sp.life <= 0) this.sparkles.splice(i, 1);
+      }
+      for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = this.floatingTexts[i];
+        ft.y -= 26 * dt;
+        ft.life -= dt;
+        if (ft.life <= 0) this.floatingTexts.splice(i, 1);
       }
 
       if (this.paused || !this.state) return;
@@ -609,7 +859,8 @@
         const len = Math.hypot(dx, dy);
         dx /= len;
         dy /= len;
-        const speed = 158;
+        // Streak Aura gives a pleasant +12% movement breeze at 3+ streak!
+        const speed = (this.state.streak || 0) >= 3 ? 176 : 158;
         const nextX = p.x + dx * speed * dt;
         const nextY = p.y + dy * speed * dt;
 
@@ -637,10 +888,37 @@
             this.sound.playStep();
             this.stepSoundCooldown = 0.28;
           }
+          if ((this.state.streak || 0) >= 3 && !this.reducedMotion) {
+            this.streakTrailTimer -= dt;
+            if (this.streakTrailTimer <= 0) {
+              this.streakTrailTimer = 0.1;
+              this.sparkles.push({
+                x: p.x + (Math.random() - 0.5) * 10,
+                y: p.y + 8,
+                vx: (Math.random() - 0.5) * 14,
+                vy: -8 - Math.random() * 14,
+                life: 0.55,
+                maxLife: 0.55,
+                color: this.state.streak >= 5 ? "#67f5ff" : "#ffe27a",
+                r: 2.3
+              });
+            }
+          }
           this.checkWarps();
         }
       } else {
         p.moving = false;
+      }
+
+      // Smoothly follow player with equipped Pet Companion
+      if (this.state.cosmetics && this.state.cosmetics.pet && this.state.cosmetics.pet !== "none") {
+        const offsetX = p.dir === "left" ? 26 : p.dir === "right" ? -26 : -22;
+        const offsetY = p.dir === "up" ? 20 : -14;
+        const targetX = p.x + offsetX;
+        const targetY = p.y + offsetY;
+        const lerp = Math.min(1, dt * 5.2);
+        this.petPos.x += (targetX - this.petPos.x) * lerp;
+        this.petPos.y += (targetY - this.petPos.y) * lerp;
       }
 
       this.nearbyTarget = this.findNearbyTarget();
@@ -654,10 +932,32 @@
       const ts = this.tileSize;
       const lightSources = [];
 
-      // 1a. Draw Ground Base + Themed Backdrop (or cozy dark surround for interiors)
+      // 1a. Draw Ground Base + Themed Backdrop (or cozy dark surround / starry sanctuary)
+      ctx.save();
+      if (this.shakeTimer > 0) {
+        const mag = this.shakeIntensity * (this.shakeTimer / 0.35);
+        ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+      }
       if (zoneDef.isInterior) {
         ctx.fillStyle = theme.id === "bubblegum" ? "#1c1326" : theme.id === "ocean" ? "#0f172b" : "#11161d";
         ctx.fillRect(0, 0, this.width, this.height);
+      } else if (zoneDef.isSecret) {
+        const grad = ctx.createLinearGradient(0, 0, 0, this.height);
+        grad.addColorStop(0, "#121836");
+        grad.addColorStop(0.5, "#1f2554");
+        grad.addColorStop(1, "#18193d");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this.width, this.height);
+        // Twinkling constellation stars
+        for (let i = 0; i < 48; i++) {
+          const sx = (i * 173 + 29) % this.width;
+          const sy = (i * 97 + 41) % this.height;
+          const tw = 0.4 + 0.55 * Math.sin(this.elapsed * 2.4 + i);
+          ctx.fillStyle = i % 3 === 0 ? `rgba(130, 235, 255, ${tw})` : `rgba(255, 235, 165, ${tw})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, (i % 3) * 0.7 + 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
         ctx.fillStyle = theme.ground.base;
         ctx.fillRect(0, 0, this.width, this.height);
@@ -721,14 +1021,30 @@
         }
       }
 
-      // 3. Draw Pointed-Roof Cottages (reference-style), NPCs & Player sorted by Y
+      // 2b. World Transformation Bloom (as mastery rises) + Trophy Hall + Secret Portal
+      if (!zoneDef.isInterior) {
+        this.drawWorldMasteryBloom(ctx, zoneDef, theme, lightSources);
+        this.drawSecretPortal(ctx, zoneDef, lightSources);
+      } else if (zoneDef.isTrophyHall) {
+        this.drawTrophyHallDecor(ctx, lightSources);
+      }
+
+      // 3. Draw Pointed-Roof Cottages, Chests, NPCs, Pet Companion & Player sorted by Y
       const npcs = window.AnatomyWorld.WorldData.NPCS_BY_ZONE[this.state.zone] || [];
+      const chests = (window.AnatomyWorld.WorldData.CHESTS_BY_ZONE || {})[this.state.zone] || [];
       const drawables = [];
       for (const cot of cottages) {
         drawables.push({
           kind: "cottage",
           y: (cot.row + 3) * ts - 4,
           cot
+        });
+      }
+      for (const chest of chests) {
+        drawables.push({
+          kind: "chest",
+          y: chest.y * ts,
+          chest
         });
       }
       for (const npc of npcs) {
@@ -738,20 +1054,30 @@
           npc
         });
       }
+      if (this.state.cosmetics && this.state.cosmetics.pet && this.state.cosmetics.pet !== "none") {
+        drawables.push({ kind: "pet", y: this.petPos.y });
+      }
       drawables.push({ kind: "player", y: this.state.player.y });
       drawables.sort((a, b) => a.y - b.y);
 
       for (const item of drawables) {
         if (item.kind === "cottage") {
           this.drawCottageCluster(ctx, item.cot, theme, lightSources);
+        } else if (item.kind === "chest") {
+          this.drawChest(ctx, item.chest, lightSources);
         } else if (item.kind === "npc") {
           this.drawNpc(ctx, item.npc, lightSources);
+        } else if (item.kind === "pet") {
+          this.drawPetCompanion(ctx, lightSources);
         } else {
           this.drawPlayer(ctx, lightSources);
         }
       }
 
-      // 4. Ambient floating motes
+      // 4. Living Wildlife (outdoors) & Ambient floating motes
+      if (!zoneDef.isInterior) {
+        this.drawWildlife(ctx, theme, zoneDef);
+      }
       for (const m of this.motes) {
         const alpha = 0.35 + 0.35 * Math.sin(this.elapsed * 2 + m.phase);
         ctx.save();
@@ -778,13 +1104,34 @@
         ctx.restore();
       }
 
-      // 7. Interactive prompt pill above nearby NPC, Sign, or Enterable Door
+      // 6b. Floating Coin & Streak Popups
+      for (const ft of this.floatingTexts) {
+        const alpha = Math.min(1, ft.life / (ft.maxLife * 0.45));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.font = "800 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "rgba(8, 12, 20, 0.9)";
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 7. Interactive prompt pill above nearby NPC, Chest, Sign, Portal, or Enterable Door
       if (this.nearbyTarget && !this.paused) {
         const tx = this.nearbyTarget.x;
         const ty = this.nearbyTarget.y - 34;
         let label = zoneDef.isInterior ? "[E] Inspect Notes" : "[E] Read Sign";
         if (this.nearbyTarget.type === "npc") {
           label = `[E] ${this.nearbyTarget.data.name}`;
+        } else if (this.nearbyTarget.type === "chest") {
+          label = `[E] Unlock ${this.nearbyTarget.data.label}`;
+        } else if (this.nearbyTarget.type === "secret_portal") {
+          label = this.isSecretSanctuaryUnlocked()
+            ? "[E] Enter Starlight Sanctuary ✦"
+            : "[E] Sealed Gate (50% Mastery or 2 Seals)";
         } else if (this.nearbyTarget.type === "door") {
           const w = this.nearbyTarget.data;
           if (w.isExit) {
@@ -839,6 +1186,7 @@
         ctx.fillStyle = `rgba(6, 10, 16, ${this.zoneFade})`;
         ctx.fillRect(0, 0, this.width, this.height);
       }
+      ctx.restore();
     }
 
     drawThemeBackdrop(ctx, theme) {
@@ -1083,7 +1431,13 @@
       }
 
       if (ch === "H") {
-        // Stone fireplace hearth with animated warm crackling fire!
+        // Stone fireplace hearth with warm fire (or enchanted turquoise flames if Starlit Hearth unlocked!)
+        const isStarlit =
+          this.state &&
+          this.state.zone === "house_archivist" &&
+          this.state.cosmetics &&
+          this.state.cosmetics.decor &&
+          this.state.cosmetics.decor.includes("starlit_hearth");
         ctx.fillStyle = "#626a75";
         this.roundRect(ctx, x + 1, y + 2, ts - 2, ts - 4, 5);
         ctx.fill();
@@ -1091,15 +1445,20 @@
         this.roundRect(ctx, x + 7, y + 10, ts - 14, ts - 14, 4);
         ctx.fill();
         const flicker = Math.sin(this.elapsed * 9 + c * 2) * 2.2;
-        ctx.fillStyle = "#ff7828";
+        ctx.fillStyle = isStarlit ? "#3ad6e8" : "#ff7828";
         ctx.beginPath();
         ctx.arc(x + 20, y + 24, 8 + flicker * 0.35, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#ffe375";
+        ctx.fillStyle = isStarlit ? "#d4ffff" : "#ffe375";
         ctx.beginPath();
         ctx.arc(x + 20, y + 26, 4.5 + flicker * 0.2, 0, Math.PI * 2);
         ctx.fill();
-        lightSources.push({ x: x + 20, y: y + 22, r: 145 + flicker * 4, color: "rgba(255, 175, 80, 0.45)" });
+        lightSources.push({
+          x: x + 20,
+          y: y + 22,
+          r: 155 + flicker * 4,
+          color: isStarlit ? "rgba(90, 235, 255, 0.5)" : "rgba(255, 175, 80, 0.45)"
+        });
         return;
       }
 
@@ -1337,7 +1696,29 @@
       ctx.ellipse(x, y + 13, 12, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (npc.role === "lectern") {
+      if (npc.role === "lightning") {
+        // Crackling golden Lightning Trial Podium
+        ctx.fillStyle = "#4d3518";
+        ctx.fillRect(x - 10, y + 6, 20, 8);
+        ctx.fillStyle = "#8a5c1f";
+        this.roundRect(ctx, x - 14, y - 14 + bob * 0.4, 28, 22, 5);
+        ctx.fill();
+        ctx.strokeStyle = "#ffdd57";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // Lightning bolt icon
+        ctx.fillStyle = "#fff199";
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y - 12 + bob * 0.4);
+        ctx.lineTo(x - 6, y - 2 + bob * 0.4);
+        ctx.lineTo(x, y - 2 + bob * 0.4);
+        ctx.lineTo(x - 3, y + 6 + bob * 0.4);
+        ctx.lineTo(x + 7, y - 5 + bob * 0.4);
+        ctx.lineTo(x + 1, y - 5 + bob * 0.4);
+        ctx.closePath();
+        ctx.fill();
+        lightSources.push({ x, y: y - 4, r: 118, color: "rgba(255, 224, 90, 0.46)" });
+      } else if (npc.role === "lectern") {
         // Ornate glowing study lectern with open golden book
         ctx.fillStyle = "#5c3b20";
         ctx.fillRect(x - 5, y - 4, 10, 16);
@@ -1423,26 +1804,406 @@
         npc.id === "npc_elder_veyra" && this.state.seals.length >= 3 && !this.state.victoryTriggered;
       const isArchivistActive = npc.role === "archivist" && this.state.reviewQueue.length > 0;
       const isLectern = npc.role === "lectern";
+      const isLightning = npc.role === "lightning";
+      const isShop = npc.role === "shop";
 
-      if (isLectern || isArchivistActive || isElderVictoryReady || (!completed && npc.role !== "archivist")) {
+      if (isShop || isLightning || isLectern || isArchivistActive || isElderVictoryReady || (!completed && npc.role !== "archivist")) {
         const badgeY = y - 27 + Math.sin(this.elapsed * 4 + x) * 2.5;
         ctx.save();
-        ctx.fillStyle = isLectern || isArchivistActive ? "#57d9d2" : npc.role === "guardian" || isElderVictoryReady ? "#ffd25a" : "#f0c869";
+        ctx.fillStyle = isShop
+          ? "#ff9de2"
+          : isLightning
+          ? "#ffdd57"
+          : isLectern || isArchivistActive
+          ? "#57d9d2"
+          : npc.role === "guardian" || isElderVictoryReady
+          ? "#ffd25a"
+          : "#f0c869";
         ctx.beginPath();
-        ctx.arc(x, badgeY, 8, 0, Math.PI * 2);
+        ctx.arc(x, badgeY, 8.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#101622";
-        ctx.font = "800 12px system-ui, sans-serif";
+        ctx.font = "800 11px system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText(isLectern ? "✦" : isArchivistActive ? "?" : "!", x, badgeY + 0.5);
+        ctx.fillText(isShop ? "$" : isLightning ? "⚡" : isLectern ? "✦" : isArchivistActive ? "?" : "!", x, badgeY + 0.5);
         ctx.restore();
       }
+    }
+
+    drawChest(ctx, chest, lightSources) {
+      const x = chest.x * this.tileSize;
+      const y = chest.y * this.tileSize;
+      const opened = this.state.openedChests.includes(chest.id);
+      const pulse = Math.sin(this.elapsed * 4 + x) * 0.25 + 0.75;
+
+      // Ground shadow
+      ctx.fillStyle = "rgba(0,0,0,0.34)";
+      ctx.beginPath();
+      ctx.ellipse(x, y + 12, 15, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Chest body
+      ctx.fillStyle = chest.legendary ? "#4a2e7a" : "#784822";
+      this.roundRect(ctx, x - 14, y - 6, 28, 17, 4);
+      ctx.fill();
+      ctx.strokeStyle = chest.legendary ? "#ffe58a" : "#d4a448";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Lid (tilted open if already looted)
+      ctx.fillStyle = chest.legendary ? "#6640a3" : "#965b2c";
+      if (opened) {
+        this.roundRect(ctx, x - 14, y - 14, 28, 8, 3);
+        ctx.fill();
+        ctx.fillStyle = "#2b190d";
+        ctx.fillRect(x - 11, y - 6, 22, 4);
+      } else {
+        this.roundRect(ctx, x - 15, y - 11, 30, 9, 4);
+        ctx.fill();
+        ctx.strokeStyle = chest.legendary ? "#ffe58a" : "#e6b85c";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        // Golden clasp
+        ctx.fillStyle = "#ffe58a";
+        ctx.fillRect(x - 3, y - 4, 6, 6);
+        // Glowing sparkle cue above locked chest
+        ctx.save();
+        ctx.globalAlpha = pulse;
+        ctx.fillStyle = chest.legendary ? "#7df7ff" : "#ffe58a";
+        ctx.beginPath();
+        ctx.arc(x, y - 18 + Math.sin(this.elapsed * 3.5) * 2, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        lightSources.push({
+          x,
+          y: y - 4,
+          r: chest.legendary ? 115 : 75,
+          color: chest.legendary ? "rgba(130, 235, 255, 0.48)" : "rgba(255, 220, 120, 0.36)"
+        });
+      }
+    }
+
+    drawSecretPortal(ctx, zoneDef, lightSources) {
+      const portalWarp = (zoneDef.warps || []).find((w) => w.isSecretPortal);
+      if (!portalWarp) return;
+      const unlocked = this.isSecretSanctuaryUnlocked();
+      const px = (portalWarp.x + portalWarp.w / 2) * this.tileSize;
+      const py = (portalWarp.y + 0.5) * this.tileSize;
+      const pulse = 0.78 + Math.sin(this.elapsed * 3.2) * 0.2;
+
+      ctx.save();
+      // Stone arch base
+      ctx.fillStyle = unlocked ? "#3a4578" : "#4a4e5c";
+      this.roundRect(ctx, px - 36, py - 24, 72, 34, 14);
+      ctx.fill();
+      ctx.strokeStyle = unlocked ? "#ffe58a" : "#8b92a8";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Inner portal vortex
+      const grad = ctx.createRadialGradient(px, py - 6, 4, px, py - 6, 28);
+      if (unlocked) {
+        grad.addColorStop(0, "rgba(255, 245, 195, 0.95)");
+        grad.addColorStop(0.5, "rgba(95, 235, 245, 0.85)");
+        grad.addColorStop(1, "rgba(110, 75, 225, 0.2)");
+      } else {
+        grad.addColorStop(0, "rgba(170, 145, 215, 0.45)");
+        grad.addColorStop(1, "rgba(45, 42, 70, 0.2)");
+      }
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(px, py - 6, 26, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      lightSources.push({
+        x: px,
+        y: py - 6,
+        r: unlocked ? 145 : 75,
+        color: unlocked ? "rgba(110, 235, 255, 0.52)" : "rgba(165, 130, 220, 0.26)"
+      });
+    }
+
+    drawTrophyHallDecor(ctx, lightSources) {
+      const ts = this.tileSize;
+      const masteryPct = this.getMasteryRatio();
+      const decor = (this.state.cosmetics && this.state.cosmetics.decor) || [];
+
+      // 1. Seal of Mastery Pedestals along the north rug edge (row 4.4)
+      const sealDefs = [
+        { id: "seal_structure", x: 9.5 * ts, color: "#ffe58a", label: "🦴" },
+        { id: "seal_flow", x: 12.0 * ts, color: "#ff7a92", label: "❤️" },
+        { id: "seal_signal", x: 14.5 * ts, color: "#67f5ff", label: "⚡" }
+      ];
+      for (const sd of sealDefs) {
+        const y = 4.6 * ts;
+        const unlocked = this.state.seals.includes(sd.id);
+        ctx.fillStyle = "#5c4a3a";
+        this.roundRect(ctx, sd.x - 13, y - 6, 26, 14, 4);
+        ctx.fill();
+        ctx.strokeStyle = unlocked ? sd.color : "rgba(255,255,255,0.2)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        if (unlocked) {
+          const floatY = y - 14 + Math.sin(this.elapsed * 3 + sd.x) * 2.5;
+          ctx.fillStyle = sd.color;
+          ctx.beginPath();
+          ctx.arc(sd.x, floatY, 7, 0, Math.PI * 2);
+          ctx.fill();
+          lightSources.push({ x: sd.x, y: floatY, r: 65, color: "rgba(255, 230, 140, 0.35)" });
+        }
+      }
+
+      // 2. Mastery Milestone Trophy Cups (25%, 50%, 75%, 100%) on the lower rug corners
+      const milestones = [
+        { threshold: 0.25, x: 8.5 * ts, y: 10.6 * ts, color: "#d99252" },
+        { threshold: 0.5, x: 10.2 * ts, y: 10.6 * ts, color: "#d8e6f2" },
+        { threshold: 0.75, x: 13.8 * ts, y: 10.6 * ts, color: "#ffd85e" },
+        { threshold: 1.0, x: 15.5 * ts, y: 10.6 * ts, color: "#67f5ff" }
+      ];
+      for (const ms of milestones) {
+        if (masteryPct < ms.threshold) continue;
+        ctx.fillStyle = "#4d3522";
+        ctx.fillRect(ms.x - 7, ms.y + 2, 14, 6);
+        ctx.fillStyle = ms.color;
+        ctx.beginPath();
+        ctx.arc(ms.x, ms.y - 4, 6.5, 0, Math.PI);
+        ctx.fill();
+        ctx.fillRect(ms.x - 2, ms.y - 1, 4, 5);
+        lightSources.push({ x: ms.x, y: ms.y - 4, r: 52, color: "rgba(255, 232, 150, 0.28)" });
+      }
+
+      // 3. Purchased Trophy Cottage Decorations from Merchant Pip!
+      if (decor.includes("skeleton_stand")) {
+        const sx = 7.4 * ts;
+        const sy = 6.2 * ts;
+        ctx.fillStyle = "#473425";
+        ctx.fillRect(sx - 8, sy + 10, 16, 5);
+        ctx.fillStyle = "#f2eee6";
+        ctx.beginPath();
+        ctx.arc(sx, sy - 11, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(sx - 1.5, sy - 6, 3, 14);
+        ctx.fillRect(sx - 6, sy - 3, 12, 2);
+        ctx.fillRect(sx - 5, sy + 1, 10, 2);
+      }
+      if (decor.includes("heart_orrery")) {
+        const hx = 16.6 * ts;
+        const hy = 6.2 * ts;
+        const beat = 1 + Math.sin(this.elapsed * 5.2) * 0.14;
+        ctx.strokeStyle = "#e6b85c";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(hx, hy, 12, 5, this.elapsed * 0.8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#ff4f6d";
+        ctx.beginPath();
+        ctx.arc(hx, hy, 6 * beat, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x: hx, y: hy, r: 68, color: "rgba(255, 95, 130, 0.36)" });
+      }
+      if (decor.includes("golden_telescope")) {
+        const tx = 16.6 * ts;
+        const ty = 9.0 * ts;
+        ctx.strokeStyle = "#8a5c38";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx - 6, ty + 11);
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(tx + 6, ty + 11);
+        ctx.stroke();
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(-0.45);
+        ctx.fillStyle = "#e6b85c";
+        ctx.fillRect(-10, -3, 22, 6);
+        ctx.fillStyle = "#9ef2ff";
+        ctx.fillRect(10, -4, 4, 8);
+        ctx.restore();
+      }
+    }
+
+    drawWorldMasteryBloom(ctx, zoneDef, theme, lightSources) {
+      const pct = this.getMasteryRatio();
+      if (pct < 0.25 && this.state.seals.length === 0) return;
+
+      // 25%+ Mastery (or 1+ Seal): Extra blooming flowers / star-pearls across outdoor tiles
+      const bloomCount = pct >= 0.75 ? 18 : pct >= 0.5 ? 12 : 7;
+      const colors =
+        theme.id === "bubblegum"
+          ? ["#fff0a8", "#ff66cc", "#a87dff"]
+          : theme.id === "ocean"
+          ? ["#ffe8b8", "#a8f5ff", "#f5b8ff"]
+          : ["#ffeb7a", "#ff8ab8", "#7cf5c4"];
+
+      ctx.save();
+      for (let i = 0; i < bloomCount; i++) {
+        const c = (i * 5 + 3) % (this.cols - 4) + 2;
+        const r = (i * 3 + 4) % (this.rows - 4) + 2;
+        if (zoneDef.map[r] && zoneDef.map[r][c] !== ".") continue;
+        const bx = c * this.tileSize + 14 + ((i * 7) % 14);
+        const by = r * this.tileSize + 14 + ((i * 11) % 14);
+        const sway = Math.sin(this.elapsed * 2.5 + i) * 1.5;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.beginPath();
+        ctx.arc(bx + sway, by, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(bx + sway, by, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 75%+ Mastery or Victory: Gentle celebratory aurora shimmer
+      if (pct >= 0.75 || this.state.victoryTriggered) {
+        const grad = ctx.createLinearGradient(0, 0, this.width, 90);
+        grad.addColorStop(0, "rgba(255, 224, 120, 0.12)");
+        grad.addColorStop(0.5, "rgba(100, 240, 235, 0.14)");
+        grad.addColorStop(1, "rgba(245, 150, 255, 0.12)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, this.width, 96);
+      }
+      ctx.restore();
+    }
+
+    drawWildlife(ctx, theme, zoneDef) {
+      ctx.save();
+      for (const w of this.wildlife) {
+        const flap = Math.sin(this.elapsed * 12 + w.phase);
+        if (zoneDef.isSecret || theme.id === "bubblegum") {
+          // Sparkling floating star-puffs
+          const r = 4.5 + flap * 0.9;
+          ctx.fillStyle = zoneDef.isSecret ? "rgba(160, 240, 255, 0.85)" : "rgba(255, 245, 195, 0.85)";
+          ctx.beginPath();
+          ctx.arc(w.x, w.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(w.x - 1, w.y - r - 2, 2, r * 2 + 4);
+          ctx.fillRect(w.x - r - 2, w.y - 1, r * 2 + 4, 2);
+        } else if (theme.id === "ocean") {
+          // Cute swimming pastel fish
+          const dir = w.vx >= 0 ? 1 : -1;
+          const fishColors = ["#ffb3d9", "#9ef5ff", "#ffe599", "#e0b3ff"];
+          ctx.save();
+          ctx.translate(w.x, w.y);
+          ctx.scale(dir, 1);
+          ctx.fillStyle = fishColors[w.hue];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 8, 4.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-7, 0);
+          ctx.lineTo(-13, -4 + flap * 1.5);
+          ctx.lineTo(-13, 4 + flap * 1.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#1a2238";
+          ctx.beginPath();
+          ctx.arc(3.5, -1, 1.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else {
+          // Fluttering Forest butterflies
+          const bColors = ["#ffe566", "#ff9ec7", "#7cf5d8", "#ffb366"];
+          const wingW = 5 + Math.abs(flap) * 4;
+          ctx.fillStyle = bColors[w.hue];
+          ctx.beginPath();
+          ctx.ellipse(w.x - wingW * 0.5, w.y - 2, wingW * 0.55, 3.8, -0.3, 0, Math.PI * 2);
+          ctx.ellipse(w.x + wingW * 0.5, w.y - 2, wingW * 0.55, 3.8, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#3a2515";
+          ctx.fillRect(w.x - 1, w.y - 4, 2, 7);
+        }
+      }
+      ctx.restore();
+    }
+
+    drawPetCompanion(ctx, lightSources) {
+      const petId = this.state.cosmetics && this.state.cosmetics.pet;
+      if (!petId || petId === "none") return;
+      const x = this.petPos.x;
+      const y = this.petPos.y + Math.sin(this.elapsed * 4.2) * 4;
+
+      ctx.save();
+      if (petId === "firefly") {
+        ctx.fillStyle = "rgba(215, 255, 145, 0.5)";
+        ctx.beginPath();
+        ctx.ellipse(x - 5, y - 3, 5, 3, -0.4, 0, Math.PI * 2);
+        ctx.ellipse(x + 5, y - 3, 5, 3, 0.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe570";
+        ctx.beginPath();
+        ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x, y, r: 72, color: "rgba(215, 255, 130, 0.45)" });
+      } else if (petId === "cloud") {
+        ctx.fillStyle = "#ffc2eb";
+        ctx.beginPath();
+        ctx.arc(x - 6, y + 1, 6, 0, Math.PI * 2);
+        ctx.arc(x + 6, y + 1, 6, 0, Math.PI * 2);
+        ctx.arc(x, y - 3, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#3a1e47";
+        ctx.fillRect(x - 3.5, y - 2, 2, 2.2);
+        ctx.fillRect(x + 1.5, y - 2, 2, 2.2);
+        lightSources.push({ x, y, r: 62, color: "rgba(255, 160, 235, 0.36)" });
+      } else if (petId === "jellyfish") {
+        ctx.fillStyle = "rgba(180, 235, 255, 0.85)";
+        ctx.beginPath();
+        ctx.arc(x, y - 2, 7.5, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(235, 185, 255, 0.85)";
+        ctx.lineWidth = 1.6;
+        for (let i = -4; i <= 4; i += 4) {
+          ctx.beginPath();
+          ctx.moveTo(x + i, y - 2);
+          ctx.lineTo(x + i + Math.sin(this.elapsed * 6 + i) * 2, y + 8);
+          ctx.stroke();
+        }
+        lightSources.push({ x, y, r: 70, color: "rgba(155, 225, 255, 0.42)" });
+      } else if (petId === "owl") {
+        ctx.fillStyle = "#7a5c8a";
+        ctx.beginPath();
+        ctx.ellipse(x, y, 7.5, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#e8d8c8";
+        ctx.beginPath();
+        ctx.ellipse(x, y + 2, 4.5, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe26a";
+        ctx.beginPath();
+        ctx.arc(x - 2.6, y - 3, 2, 0, Math.PI * 2);
+        ctx.arc(x + 2.6, y - 3, 2, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x, y, r: 68, color: "rgba(255, 225, 145, 0.35)" });
+      }
+      ctx.restore();
     }
 
     drawPlayer(ctx, lightSources) {
       const p = this.state.player;
       const stepBob = p.moving ? Math.abs(Math.sin(p.walkCycle)) * 2.5 : 0;
+      const WD = window.AnatomyWorld.WorldData;
+      const cos = this.state.cosmetics || { cloak: "emerald", hat: "hood" };
+      const cloakDef =
+        (WD.SHOP_ITEMS && WD.SHOP_ITEMS.cloaks.find((c) => c.id === cos.cloak)) ||
+        { cloak: "#266e53", hood: "#1c543f", trim: "#e6b85c" };
+
+      // Streak Aura Ring (glows gold at 3+ streak, radiant cyan-gold at 5+!)
+      if ((this.state.streak || 0) >= 3) {
+        const pulse = 1 + Math.sin(this.elapsed * 5) * 0.1;
+        ctx.save();
+        ctx.strokeStyle = this.state.streak >= 5 ? "#67f5ff" : "#ffe27a";
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y + 12, 16 * pulse, 6.5 * pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       // Shadow
       ctx.fillStyle = "rgba(0,0,0,0.4)";
@@ -1450,8 +2211,8 @@
       ctx.ellipse(p.x, p.y + 13, 11, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Traveler's Emerald Cloak
-      ctx.fillStyle = "#266e53";
+      // Traveler's Cloak (Equipped Color!)
+      ctx.fillStyle = cloakDef.cloak;
       ctx.beginPath();
       ctx.moveTo(p.x - 10, p.y + 12);
       ctx.lineTo(p.x - 8, p.y - 4 - stepBob);
@@ -1460,10 +2221,10 @@
       ctx.closePath();
       ctx.fill();
 
-      // Belt & gold buckle
+      // Belt & trim buckle
       ctx.fillStyle = "#3d2a1d";
       ctx.fillRect(p.x - 8, p.y + 3 - stepBob, 16, 3);
-      ctx.fillStyle = "#e6b85c";
+      ctx.fillStyle = cloakDef.trim;
       ctx.fillRect(p.x - 2, p.y + 3 - stepBob, 4, 3);
 
       // Head
@@ -1472,11 +2233,52 @@
       ctx.arc(p.x, p.y - 9 - stepBob, 7.5, 0, Math.PI * 2);
       ctx.fill();
 
-      // Adventurer Hood / Cap
-      ctx.fillStyle = "#1c543f";
-      ctx.beginPath();
-      ctx.arc(p.x, p.y - 11 - stepBob, 8.2, Math.PI * 0.95, Math.PI * 2.05);
-      ctx.fill();
+      // Equipped Hat / Crown
+      const hatId = cos.hat || "hood";
+      if (hatId === "wizard") {
+        ctx.fillStyle = cloakDef.hood;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y - 14 - stepBob, 12, 3.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(p.x - 7, p.y - 14 - stepBob);
+        ctx.lineTo(p.x + 1, p.y - 28 - stepBob);
+        ctx.lineTo(p.x + 7, p.y - 14 - stepBob);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#ffe58a";
+        ctx.fillRect(p.x - 6, p.y - 16 - stepBob, 12, 2);
+      } else if (hatId === "laurel") {
+        ctx.strokeStyle = "#ffd85e";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 12 - stepBob, 8.2, Math.PI * 1.05, Math.PI * 1.95);
+        ctx.stroke();
+        ctx.fillStyle = "#fff5b8";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 20 - stepBob, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (hatId === "flowers") {
+        const fCols = ["#ff7eb6", "#ffe570", "#7cf5c4", "#c29dff"];
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = fCols[i];
+          ctx.beginPath();
+          ctx.arc(p.x - 6 + i * 4, p.y - 16 - stepBob + (i % 2), 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (hatId === "beret") {
+        ctx.fillStyle = "#7a2c48";
+        ctx.beginPath();
+        ctx.ellipse(p.x + 1, p.y - 15 - stepBob, 10, 4.5, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffe58a";
+        ctx.fillRect(p.x, p.y - 20 - stepBob, 2, 3);
+      } else {
+        ctx.fillStyle = cloakDef.hood;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y - 11 - stepBob, 8.2, Math.PI * 0.95, Math.PI * 2.05);
+        ctx.fill();
+      }
 
       // Facing eyes
       if (p.dir !== "up") {
@@ -1546,7 +2348,7 @@
       ctx.textBaseline = "middle";
 
       for (const w of zoneDef.warps || []) {
-        if (w.isDoor) continue;
+        if (w.isDoor || w.isSecretPortal) continue;
         const cx = (w.x + w.w / 2) * this.tileSize;
         const cy = (w.y + w.h / 2) * this.tileSize;
         const target = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
