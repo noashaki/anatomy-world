@@ -33,7 +33,6 @@
 
   // DOM Elements — HUD
   const canvas = document.getElementById("game-canvas");
-  const hudHearts = document.getElementById("hud-hearts");
   const hudSeals = document.getElementById("hud-seals");
   const btnLantern = document.getElementById("btn-lantern");
   const lanternLabel = document.getElementById("lantern-label");
@@ -346,13 +345,6 @@
 
   // ================= HUD RENDERING =================
   function renderHud(state, objectiveText) {
-    // Hearts
-    let heartsHtml = "";
-    for (let i = 0; i < state.maxHearts; i++) {
-      heartsHtml += `<span class="${i < state.hearts ? "heart-full" : "heart-empty"}">❤️</span>`;
-    }
-    hudHearts.innerHTML = heartsHtml;
-
     // Seals
     hudSeals.querySelectorAll(".seal-slot").forEach((el) => {
       const unlocked = state.seals.includes(el.dataset.seal);
@@ -735,10 +727,10 @@
       activeEncounter = { type: "reward" };
       encNarrativeText.textContent =
         enc.correctCount === total
-          ? `Marvelous! You mastered all ${total} review concept(s). Your Vitality Hearts feel steadier.`
+          ? `Marvelous! You mastered all ${total} review concept(s) and earned +1 Hint Elixir.`
           : `You answered ${enc.correctCount} of ${total} correctly. Any remaining tricky concepts stay safe in my ledger for next time!`;
-      if (enc.correctCount > 0) {
-        engine.state.hearts = Math.min(engine.state.maxHearts, engine.state.hearts + 1);
+      if (enc.correctCount === total) {
+        engine.state.hints += 1;
         engine.saveProgress();
         engine.emitStateUpdate();
       }

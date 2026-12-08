@@ -112,8 +112,6 @@
           moving: false,
           walkCycle: 0
         },
-        hearts: 5,
-        maxHearts: 5,
         hints: 2,
         hasLantern: false,
         lanternActive: false,
@@ -335,10 +333,6 @@
         if (!this.state.reviewQueue.includes(questionId)) {
           this.state.reviewQueue.push(questionId);
         }
-        // Only deduct a heart for MCQ misses or low flashcard ratings (1-4)
-        if (!Number.isFinite(selfRating) || selfRating <= 4) {
-          this.state.hearts = Math.max(1, this.state.hearts - 1);
-        }
         this.sound.playWrong();
       }
       this.state.mastery[questionId] = cur;
@@ -385,12 +379,13 @@
           this.spawnSparkles(12 * this.tileSize, 7.5 * this.tileSize, "#ffe38c", 42);
         }
       } else if (npc.role === "healer") {
-        this.state.hearts = this.state.maxHearts;
         if (firstTime) {
           this.state.hints += 2;
           if (npc.questId && !this.state.completedQuests.includes(npc.questId)) {
             this.state.completedQuests.push(npc.questId);
           }
+        } else if (this.state.hints < 2) {
+          this.state.hints = 2;
         }
         this.sound.playLantern();
         this.spawnSparkles(this.state.player.x, this.state.player.y, "#8ef0c2", 18);
@@ -398,13 +393,11 @@
         if (!this.state.seals.includes(npc.sealId)) {
           this.state.seals.push(npc.sealId);
           sealAwarded = npc.sealName;
-          this.state.hearts = this.state.maxHearts;
           this.sound.playSealUnlocked();
           this.spawnSparkles(npc.x * this.tileSize, npc.y * this.tileSize, "#ffe38c", 32);
         }
       } else if (firstTime) {
         this.state.hints += 1;
-        this.state.hearts = Math.min(this.state.maxHearts, this.state.hearts + 1);
         if (npc.questId && !this.state.completedQuests.includes(npc.questId)) {
           this.state.completedQuests.push(npc.questId);
         }
