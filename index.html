@@ -130,17 +130,110 @@
           <p id="manual-error" class="error-banner" hidden></p>
         </div>
 
-        <!-- Right column: Your Question Deck & Start Game -->
+        <!-- Right column: Map Picker, Your Question Deck & Start Game -->
         <div class="panel">
           <div class="panel-head">
-            <h2>2. Your Study Deck</h2>
+            <h2>2. Choose Your World Map</h2>
+            <span id="selected-map-pill" class="pill pill-emerald">Forest</span>
+          </div>
+
+          <div id="map-picker-list" class="map-picker-list" role="radiogroup" aria-label="Choose World Map">
+            <!-- Map 1: Forest (matching reference top banner) -->
+            <button type="button" class="map-banner-card active" data-theme="forest" role="radio" aria-checked="true">
+              <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <rect width="360" height="96" fill="#c8ff6e" />
+                <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd8df" />
+                <!-- Back houses -->
+                <rect x="116" y="42" width="44" height="40" rx="3" fill="#a6a6a6" />
+                <polygon points="138,8 164,43 112,43" fill="#5e4f3d" />
+                <rect x="242" y="38" width="48" height="44" rx="3" fill="#a6a6a6" />
+                <polygon points="266,4 294,40 238,40" fill="#5e4f3d" />
+                <!-- Front houses -->
+                <rect x="66" y="44" width="48" height="44" rx="4" fill="#7d7d7d" />
+                <polygon points="90,10 118,46 62,46" fill="#432c00" />
+                <rect x="168" y="42" width="48" height="44" rx="4" fill="#7d7d7d" />
+                <polygon points="192,8 220,44 164,44" fill="#432700" />
+                <!-- Forest bubble tree -->
+                <rect x="224" y="62" width="26" height="28" rx="6" fill="#432200" />
+                <circle cx="224" cy="56" r="14" fill="rgba(15,196,108,0.52)" />
+                <circle cx="242" cy="54" r="14" fill="rgba(22,208,116,0.52)" />
+                <circle cx="234" cy="42" r="14" fill="rgba(15,196,108,0.52)" />
+                <circle cx="254" cy="48" r="12" fill="rgba(32,212,120,0.48)" />
+                <circle cx="228" cy="64" r="12" fill="rgba(10,174,94,0.5)" />
+                <circle cx="256" cy="62" r="12" fill="rgba(15,196,108,0.48)" />
+                <circle cx="242" cy="66" r="12" fill="rgba(20,192,104,0.48)" />
+              </svg>
+              <div class="map-banner-overlay">
+                <span class="map-banner-title">🌲 Forest</span>
+                <span class="map-banner-check">✓ Selected</span>
+              </div>
+            </button>
+
+            <!-- Map 2: Bubblegum Sky (matching reference middle banner) -->
+            <button type="button" class="map-banner-card" data-theme="bubblegum" role="radio" aria-checked="false">
+              <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <rect width="360" height="96" fill="#eca8f9" />
+                <!-- Overlapping soft hot-pink cloud ellipses -->
+                <ellipse cx="52" cy="62" rx="54" ry="26" fill="rgba(255,102,204,0.48)" />
+                <ellipse cx="128" cy="46" rx="58" ry="28" fill="rgba(255,102,204,0.46)" />
+                <ellipse cx="176" cy="74" rx="54" ry="22" fill="rgba(255,102,204,0.44)" />
+                <ellipse cx="286" cy="46" rx="44" ry="22" fill="rgba(255,102,204,0.5)" />
+                <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd7df" />
+                <!-- Violet-roofed grey cottages -->
+                <rect x="68" y="44" width="48" height="44" rx="4" fill="#a6a6a6" />
+                <polygon points="92,8 120,45 64,45" fill="#8b52ff" />
+                <rect x="144" y="72" width="48" height="20" rx="4" fill="#a6a6a6" />
+                <polygon points="168,36 196,74 140,74" fill="#8b52ff" />
+                <rect x="262" y="40" width="48" height="44" rx="4" fill="#a6a6a6" />
+                <polygon points="286,4 314,41 258,41" fill="#9c6dff" />
+              </svg>
+              <div class="map-banner-overlay">
+                <span class="map-banner-title">☁️ Bubblegum Sky</span>
+                <span class="map-banner-check">Select</span>
+              </div>
+            </button>
+
+            <!-- Map 3: Water Ocean (matching reference bottom banner) -->
+            <button type="button" class="map-banner-card" data-theme="ocean" role="radio" aria-checked="false">
+              <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+                <rect width="360" height="96" fill="#5175ff" />
+                <!-- Overlapping pale translucent water bubbles -->
+                <circle cx="38" cy="42" r="22" fill="rgba(210,224,240,0.55)" />
+                <circle cx="72" cy="18" r="9" fill="rgba(210,224,240,0.48)" />
+                <circle cx="80" cy="24" r="7" fill="rgba(210,224,240,0.42)" />
+                <circle cx="114" cy="34" r="22" fill="rgba(210,224,240,0.42)" />
+                <circle cx="92" cy="68" r="20" fill="rgba(210,224,240,0.45)" />
+                <circle cx="132" cy="56" r="18" fill="rgba(210,224,240,0.38)" />
+                <circle cx="192" cy="68" r="18" fill="rgba(185,208,245,0.34)" />
+                <circle cx="228" cy="34" r="20" fill="rgba(185,208,245,0.38)" />
+                <circle cx="262" cy="20" r="22" fill="rgba(210,224,240,0.42)" />
+                <circle cx="304" cy="64" r="20" fill="rgba(210,224,240,0.58)" />
+                <circle cx="332" cy="24" r="9" fill="rgba(210,224,240,0.45)" />
+                <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd7df" />
+                <!-- Pastel-pink-roofed grey cottages -->
+                <rect x="14" y="72" width="48" height="22" rx="4" fill="#a6a6a6" />
+                <polygon points="38,36 66,74 10,74" fill="#e49ef7" />
+                <rect x="122" y="50" width="50" height="42" rx="4" fill="#b8aeb2" />
+                <polygon points="147,14 176,52 118,52" fill="#edc0f9" />
+                <rect x="228" y="46" width="50" height="42" rx="4" fill="#a6a6a6" />
+                <polygon points="253,10 282,48 224,48" fill="#e49ef7" />
+              </svg>
+              <div class="map-banner-overlay">
+                <span class="map-banner-title">🌊 Water Ocean</span>
+                <span class="map-banner-check">Select</span>
+              </div>
+            </button>
+          </div>
+
+          <div class="panel-head" style="margin-top:14px; margin-bottom:10px">
+            <h2>3. Your Study Deck</h2>
             <span id="manual-count-pill" class="pill pill-gold"><span id="manual-count-badge">0</span> Questions</span>
           </div>
 
           <div id="manual-empty-state" class="empty-deck-state">
-            <p style="margin:0 0 6px; font-weight:600; color:#dce7ef">No custom questions added yet</p>
-            <p class="muted" style="margin:0; font-size:0.84rem">
-              Add Flashcard or Multiple Choice questions on the left to build your own mixed deck, or jump right in with the Built-in Anatomy Codex below.
+            <p style="margin:0 0 4px; font-weight:600; color:#dce7ef; font-size:0.86rem">No custom questions added yet</p>
+            <p class="muted" style="margin:0; font-size:0.8rem">
+              Add Flashcard or Multiple Choice questions on the left, or play with the Built-in Anatomy Codex below.
             </p>
           </div>
 
@@ -149,7 +242,7 @@
               <strong>Questions in Your Deck</strong>
               <button id="btn-clear-manual" type="button" class="btn-ghost-sm">Clear All</button>
             </div>
-            <ul id="manual-q-list" class="deck-preview-list" style="max-height:270px; margin-bottom:14px"></ul>
+            <ul id="manual-q-list" class="deck-preview-list" style="max-height:155px; margin-bottom:12px"></ul>
           </div>
 
           <div class="action-stack">
@@ -208,6 +301,11 @@
       </div>
 
       <div class="hud-group hud-right">
+        <select id="hud-theme-select" class="hud-theme-select" title="Switch World Map Theme" aria-label="Switch World Map Theme">
+          <option value="forest">🌲 Forest</option>
+          <option value="bubblegum">☁️ Bubblegum Sky</option>
+          <option value="ocean">🌊 Water Ocean</option>
+        </select>
         <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 Codex</button>
         <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 Map</button>
         <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>

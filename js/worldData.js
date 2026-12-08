@@ -458,6 +458,122 @@
     }
   ];
 
+  const MAP_THEMES = {
+    forest: {
+      id: "forest",
+      name: "Forest",
+      tagline: "Sunlit lime meadows, dark-roofed cottages & emerald bubble trees",
+      ground: { base: "#c8ff6e", alt: "#bff762", grassTuft: "rgba(42, 168, 72, 0.22)" },
+      path: { fill: "#cfd8df", edge: "#bcc7d0", pebble: "#e1e8ed" },
+      shrine: { fill: "#dce3e8", border: "rgba(85, 102, 114, 0.22)" },
+      bridge: { fill: "#9b7653", plank: "#7d5d3f", highlight: "rgba(255, 240, 210, 0.22)" },
+      water: { fill: "#4fb9c8", ripple: "rgba(225, 255, 255, 0.45)" },
+      rock: { fill: "#8c9499", top: "#a9b1b6", bottom: "#6d757a" },
+      pillar: { fill: "#b0b8bd", cap: "#cdd5da" },
+      house: {
+        frontWall: "#7e7e7e",
+        backWall: "#a6a6a6",
+        frontRoof: "#432c00",
+        backRoof: "#5f513e",
+        door: "#3d2508",
+        windowGlow: "#ffe680"
+      },
+      tree: {
+        trunk: "#432200",
+        leaves: [
+          "rgba(15, 196, 108, 0.54)",
+          "rgba(32, 212, 120, 0.48)",
+          "rgba(10, 174, 94, 0.50)"
+        ]
+      },
+      lantern: { bulb: "#ffe27a", glow: "rgba(255, 232, 128, 0.36)" },
+      obelisk: { body: "#6b737a", core: "#ffe066", glow: "rgba(255, 224, 102, 0.42)" },
+      flora: { color: "rgba(24, 190, 108, 0.55)", glow: "rgba(110, 245, 170, 0.28)" },
+      moteColor: "rgba(255, 252, 190, 0.72)",
+      backdropEffect: "forest-dapple",
+      tint: "rgba(35, 90, 40, 0.06)",
+      fogColor: "rgba(235, 255, 190, 0.16)",
+      warpLabel: "#2a4718",
+      warpBg: "rgba(255, 255, 255, 0.78)"
+    },
+
+    bubblegum: {
+      id: "bubblegum",
+      name: "Bubblegum Sky",
+      tagline: "Pastel pink skies, drifting magenta clouds & violet-roofed cottages",
+      ground: { base: "#eca8f9", alt: "#e79ff5", grassTuft: "rgba(255, 105, 205, 0.25)" },
+      path: { fill: "#cfd7df", edge: "#bec7d2", pebble: "#e5ebf0" },
+      shrine: { fill: "#e4d8f2", border: "rgba(140, 82, 255, 0.22)" },
+      bridge: { fill: "#b38cd9", plank: "#946bc2", highlight: "rgba(255, 235, 255, 0.28)" },
+      water: { fill: "#ff88d6", ripple: "rgba(255, 235, 250, 0.55)" },
+      rock: { fill: "#b596d4", top: "#cbb0e8", bottom: "#9474b5" },
+      pillar: { fill: "#c9b5e6", cap: "#dfd2f5" },
+      house: {
+        frontWall: "#a6a6a6",
+        backWall: "#9494a0",
+        frontRoof: "#8a50ff",
+        backRoof: "#9f6eff",
+        door: "#5e36b5",
+        windowGlow: "#fff0b3"
+      },
+      tree: {
+        trunk: "#7c56a6",
+        leaves: [
+          "rgba(255, 105, 205, 0.52)",
+          "rgba(155, 102, 255, 0.44)",
+          "rgba(255, 148, 224, 0.54)"
+        ]
+      },
+      lantern: { bulb: "#fff2a8", glow: "rgba(255, 220, 255, 0.42)" },
+      obelisk: { body: "#8c74b0", core: "#ff7de0", glow: "rgba(255, 125, 224, 0.45)" },
+      flora: { color: "rgba(145, 90, 255, 0.52)", glow: "rgba(255, 140, 230, 0.32)" },
+      moteColor: "rgba(255, 240, 255, 0.78)",
+      backdropEffect: "bubblegum-clouds",
+      tint: "rgba(120, 45, 140, 0.05)",
+      fogColor: "rgba(255, 170, 235, 0.2)",
+      warpLabel: "#4a1f73",
+      warpBg: "rgba(255, 245, 255, 0.8)"
+    },
+
+    ocean: {
+      id: "ocean",
+      name: "Water Ocean",
+      tagline: "Cobalt blue waters, rising translucent bubbles & pastel-pink cottages",
+      ground: { base: "#5175ff", alt: "#4b6ef7", grassTuft: "rgba(205, 226, 255, 0.18)" },
+      path: { fill: "#cfd7df", edge: "#bcc6d0", pebble: "#e4ebf0" },
+      shrine: { fill: "#d5e0f0", border: "rgba(65, 102, 205, 0.22)" },
+      bridge: { fill: "#7d96c4", plank: "#647db0", highlight: "rgba(225, 240, 255, 0.28)" },
+      water: { fill: "#3656d6", ripple: "rgba(205, 230, 255, 0.52)" },
+      rock: { fill: "#7a91c2", top: "#9cb0db", bottom: "#5c73a6" },
+      pillar: { fill: "#a8bbe0", cap: "#cad8f2" },
+      house: {
+        frontWall: "#a6a6a6",
+        backWall: "#b8afb3",
+        frontRoof: "#e49ef7",
+        backRoof: "#edc0f9",
+        door: "#6a5580",
+        windowGlow: "#fff4b8"
+      },
+      tree: {
+        trunk: "#3b52ad",
+        leaves: [
+          "rgba(204, 222, 242, 0.54)",
+          "rgba(170, 212, 255, 0.46)",
+          "rgba(232, 178, 250, 0.45)"
+        ]
+      },
+      lantern: { bulb: "#d8f6ff", glow: "rgba(195, 238, 255, 0.46)" },
+      obelisk: { body: "#6d84b8", core: "#f0b5ff", glow: "rgba(225, 180, 255, 0.48)" },
+      flora: { color: "rgba(210, 232, 255, 0.62)", glow: "rgba(180, 225, 255, 0.35)" },
+      moteColor: "rgba(220, 238, 255, 0.78)",
+      backdropEffect: "ocean-bubbles",
+      tint: "rgba(20, 40, 120, 0.06)",
+      fogColor: "rgba(195, 220, 255, 0.16)",
+      warpLabel: "#1c2f7a",
+      warpBg: "rgba(240, 246, 255, 0.82)"
+    }
+  };
+
   window.AnatomyWorld.WorldData = {
     TILE_SIZE,
     MAP_COLS,
@@ -465,6 +581,7 @@
     SOLID_TILES,
     ZONES,
     NPCS_BY_ZONE,
-    QUEST_DEFS
+    QUEST_DEFS,
+    MAP_THEMES
   };
 })();

@@ -36,10 +36,29 @@
       this.motes = Array.from({ length: 34 }, () => ({
         x: Math.random() * this.width,
         y: Math.random() * this.height,
-        r: 1.2 + Math.random() * 2.2,
+        r: 1.4 + Math.random() * 2.4,
         vx: (Math.random() - 0.5) * 14,
         vy: -5 - Math.random() * 10,
         phase: Math.random() * Math.PI * 2
+      }));
+
+      // Theme-specific decorative backdrop shapes (matching reference mockup)
+      this.pinkClouds = Array.from({ length: 14 }, (_, i) => ({
+        x: ((i * 137) % (this.width + 240)) - 120,
+        y: ((i * 89 + 40) % (this.height - 60)) + 30,
+        rx: 78 + (i % 4) * 26,
+        ry: 42 + (i % 3) * 18,
+        speed: 4 + (i % 3) * 2.5,
+        alpha: 0.34 + (i % 3) * 0.08
+      }));
+
+      this.oceanBubbles = Array.from({ length: 26 }, (_, i) => ({
+        x: ((i * 97 + 35) % this.width),
+        y: ((i * 73 + 20) % this.height),
+        r: 14 + ((i * 19) % 38),
+        vy: 5 + (i % 4) * 2.4,
+        phase: i * 0.9,
+        alpha: 0.24 + (i % 3) * 0.1
       }));
 
       this.sparkles = [];
@@ -47,7 +66,27 @@
       this.nearbyTarget = null;
     }
 
-    createFreshState(deck) {
+    getTheme() {
+      const WD = window.AnatomyWorld.WorldData;
+      const themeId = (this.state && this.state.mapTheme) || "forest";
+      return (WD.MAP_THEMES && WD.MAP_THEMES[themeId]) || WD.MAP_THEMES.forest;
+    }
+
+    setMapTheme(themeId) {
+      const WD = window.AnatomyWorld.WorldData;
+      if (!WD.MAP_THEMES || !WD.MAP_THEMES[themeId]) return;
+      if (!this.state) return;
+      this.state.mapTheme = themeId;
+      const theme = WD.MAP_THEMES[themeId];
+      const zoneDef = WD.ZONES[this.state.zone];
+      if (zoneDef) {
+        this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, theme.tagline);
+      }
+      this.saveProgress();
+      this.emitStateUpdate();
+    }
+
+    createFreshState(deck, mapTheme = "forest") {
       const WD = window.AnatomyWorld.WorldData;
       const { assignments, questionMap } = window.AnatomyWorld.NoteAnalyzer.assignDeckToEncounters(
         deck,
@@ -62,6 +101,7 @@
           totalDeckQuestions: deck.questions.length,
           deckIds: deck.questions.map((q) => q.id)
         },
+        mapTheme: WD.MAP_THEMES && WD.MAP_THEMES[mapTheme] ? mapTheme : "forest",
         questionMap,
         npcAssignments: assignments,
         zone: "crossroads",
@@ -88,12 +128,13 @@
       };
     }
 
-    startNewGame(deck) {
-      this.state = this.createFreshState(deck);
+    startNewGame(deck, mapTheme = "forest") {
+      this.state = this.createFreshState(deck, mapTheme);
       this.saveProgress();
       this.running = true;
       this.paused = false;
-      this.showZoneBanner("Crossroads Haven", "Lantern-Lit Sanctuary of the Shattered Codex");
+      const theme = this.getTheme();
+      this.showZoneBanner(`${theme.name} — Crossroads Haven`, theme.tagline);
       this.emitStateUpdate();
       this.startLoop();
     }
@@ -104,11 +145,13 @@
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.player || !parsed.questionMap || !parsed.zone) return false;
+        if (!parsed.mapTheme) parsed.mapTheme = "forest";
         this.state = parsed;
         this.running = true;
         this.paused = false;
         const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
-        if (zoneDef) this.showZoneBanner(zoneDef.name, zoneDef.subtitle);
+        const theme = this.getTheme();
+        if (zoneDef) this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
         this.emitStateUpdate();
         this.startLoop();
         return true;
@@ -478,7 +521,7 @@
       if (this.zoneFade > 0) this.zoneFade = Math.max(0, this.zoneFade - dt * 2.4);
       if (this.bannerTimer > 0) this.bannerTimer = Math.max(0, this.bannerTimer - dt);
 
-      // Update ambient motes
+      // Update ambient motes & themed clouds/bubbles
       if (!this.reducedMotion) {
         for (const m of this.motes) {
           m.x += (m.vx + Math.sin(this.elapsed + m.phase) * 6) * dt;
@@ -489,6 +532,16 @@
           }
           if (m.x < -10) m.x = this.width + 10;
           if (m.x > this.width + 10) m.x = -10;
+        }
+        for (const cl of this.pinkClouds) {
+          cl.x += cl.speed * dt;
+          if (cl.x - cl.rx > this.width + 40) cl.x = -cl.rx - 40;
+        }
+        for (const b of this.oceanBubbles) {
+          b.y -= b.vy * dt;
+          if (b.y + b.r < -20) {
+            b.y = this.height + b.r + 20;
+          }
         }
       }
 
@@ -558,16 +611,28 @@
       if (!this.state) return;
       const ctx = this.ctx;
       const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
+      const theme = this.getTheme();
       const ts = this.tileSize;
       const lightSources = [];
 
-      // 1. Draw Tiles
+      // 1a. Draw Ground Base + Themed Backdrop (pink clouds / ocean bubbles / sunlit meadow)
+      ctx.fillStyle = theme.ground.base;
+      ctx.fillRect(0, 0, this.width, this.height);
+      this.drawThemeBackdrop(ctx, theme);
+
+      // 1b. Draw Non-Cottage Tiles & collect cottage clusters (RRRR spans)
+      const cottages = [];
       for (let r = 0; r < this.rows; r++) {
         for (let c = 0; c < this.cols; c++) {
           const ch = zoneDef.map[r][c];
           const x = c * ts;
           const y = r * ts;
-          this.drawTile(ctx, zoneDef, ch, x, y, c, r, lightSources);
+          if (ch === "R" && (c === 0 || zoneDef.map[r][c - 1] !== "R")) {
+            let span = 0;
+            while (c + span < this.cols && zoneDef.map[r][c + span] === "R") span++;
+            cottages.push({ col: c, row: r, span });
+          }
+          this.drawTile(ctx, zoneDef, theme, ch, x, y, c, r, lightSources);
         }
       }
 
@@ -582,23 +647,35 @@
         ctx.strokeStyle = "#2b1d12";
         ctx.lineWidth = 1.5;
         ctx.strokeRect(sx - 11, sy - 11, 22, 11);
-        ctx.fillStyle = "#d9c29c";
+        ctx.fillStyle = "#f2e4c8";
         ctx.fillRect(sx - 7, sy - 8, 14, 2);
         ctx.fillRect(sx - 5, sy - 4, 10, 2);
       }
 
-      // 3. Draw NPCs + Player sorted by Y for proper top-down depth
+      // 3. Draw Pointed-Roof Cottages (reference-style), NPCs & Player sorted by Y
       const npcs = window.AnatomyWorld.WorldData.NPCS_BY_ZONE[this.state.zone] || [];
-      const drawables = npcs.map((npc) => ({
-        kind: "npc",
-        y: npc.y * ts,
-        npc
-      }));
+      const drawables = [];
+      for (const cot of cottages) {
+        drawables.push({
+          kind: "cottage",
+          y: (cot.row + 3) * ts - 4,
+          cot
+        });
+      }
+      for (const npc of npcs) {
+        drawables.push({
+          kind: "npc",
+          y: npc.y * ts,
+          npc
+        });
+      }
       drawables.push({ kind: "player", y: this.state.player.y });
       drawables.sort((a, b) => a.y - b.y);
 
       for (const item of drawables) {
-        if (item.kind === "npc") {
+        if (item.kind === "cottage") {
+          this.drawCottageCluster(ctx, item.cot, theme, lightSources);
+        } else if (item.kind === "npc") {
           this.drawNpc(ctx, item.npc, lightSources);
         } else {
           this.drawPlayer(ctx, lightSources);
@@ -606,26 +683,20 @@
       }
 
       // 4. Ambient floating motes
-      const moteColor =
-        zoneDef.theme === "synapse"
-          ? "rgba(110, 245, 240, 0.55)"
-          : zoneDef.theme === "cardia"
-          ? "rgba(255, 140, 140, 0.42)"
-          : "rgba(255, 224, 150, 0.42)";
       for (const m of this.motes) {
-        const alpha = 0.3 + 0.35 * Math.sin(this.elapsed * 2 + m.phase);
+        const alpha = 0.35 + 0.35 * Math.sin(this.elapsed * 2 + m.phase);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = moteColor;
+        ctx.fillStyle = theme.moteColor;
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // 5. Dynamic Twilight Lighting & Fog (lifts progressively as Seals are restored)
+      // 5. Crisp Theme Lighting & Subtle Atmosphere
       const sealsFactor = this.state.victoryTriggered ? 1 : this.state.seals.length / 3.4;
-      this.drawAtmosphere(ctx, zoneDef, lightSources, sealsFactor);
+      this.drawAtmosphere(ctx, zoneDef, theme, lightSources, sealsFactor);
 
       // 6. Sparkles above atmosphere
       for (const sp of this.sparkles) {
@@ -649,11 +720,11 @@
         ctx.save();
         ctx.font = "600 12px system-ui, -apple-system, sans-serif";
         const w = ctx.measureText(label).width + 18;
-        ctx.fillStyle = "rgba(12, 18, 28, 0.88)";
+        ctx.fillStyle = "rgba(12, 18, 28, 0.9)";
         this.roundRect(ctx, tx - w / 2, ty - 13, w, 24, 12);
         ctx.fill();
         ctx.strokeStyle = "#e6b85c";
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
         ctx.fillStyle = "#f7eed7";
         ctx.textAlign = "center";
@@ -662,25 +733,25 @@
         ctx.restore();
       }
 
-      // 8. Zone edge exit arrows (subtle directional cues)
-      this.drawWarpHints(ctx, zoneDef);
+      // 8. Zone edge exit arrows (high-contrast pill cues)
+      this.drawWarpHints(ctx, zoneDef, theme);
 
       // 9. Region Title Banner
       if (this.bannerTimer > 0 && this.bannerText) {
         const alpha = Math.min(1, this.bannerTimer, (3.2 - this.bannerTimer) * 3.5);
         ctx.save();
         ctx.globalAlpha = Math.max(0, alpha);
-        ctx.fillStyle = "rgba(10, 15, 24, 0.78)";
-        this.roundRect(ctx, this.width / 2 - 220, 22, 440, 56, 12);
+        ctx.fillStyle = "rgba(12, 18, 28, 0.84)";
+        this.roundRect(ctx, this.width / 2 - 230, 22, 460, 56, 12);
         ctx.fill();
-        ctx.strokeStyle = "rgba(230, 184, 92, 0.55)";
+        ctx.strokeStyle = "rgba(230, 184, 92, 0.65)";
         ctx.lineWidth = 1.5;
         ctx.stroke();
         ctx.fillStyle = "#f5dfb0";
-        ctx.font = "700 18px Georgia, serif";
+        ctx.font = "700 17px Georgia, serif";
         ctx.textAlign = "center";
         ctx.fillText(this.bannerText.title, this.width / 2, 44);
-        ctx.fillStyle = "#a9c2cf";
+        ctx.fillStyle = "#c9dce8";
         ctx.font = "500 12px system-ui, sans-serif";
         ctx.fillText(this.bannerText.subtitle, this.width / 2, 64);
         ctx.restore();
@@ -693,223 +764,303 @@
       }
     }
 
-    drawTile(ctx, zoneDef, ch, x, y, c, r, lightSources) {
+    drawThemeBackdrop(ctx, theme) {
+      if (theme.backdropEffect === "bubblegum-clouds") {
+        // Large overlapping translucent hot-pink cloud ellipses (matching Bubblegum Sky mockup)
+        ctx.save();
+        for (const cl of this.pinkClouds) {
+          ctx.fillStyle = `rgba(255, 102, 204, ${cl.alpha})`;
+          ctx.beginPath();
+          ctx.ellipse(cl.x, cl.y, cl.rx, cl.ry, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else if (theme.backdropEffect === "ocean-bubbles") {
+        // Overlapping translucent pale-blue/silver bubbles of varied sizes (matching Water Ocean mockup)
+        ctx.save();
+        for (const b of this.oceanBubbles) {
+          const sway = this.reducedMotion ? 0 : Math.sin(this.elapsed * 0.9 + b.phase) * 5;
+          ctx.fillStyle = `rgba(210, 224, 240, ${b.alpha})`;
+          ctx.beginPath();
+          ctx.arc(b.x + sway, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          // Subtle inner bubble glint
+          ctx.fillStyle = `rgba(255, 255, 255, ${b.alpha * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(b.x + sway - b.r * 0.3, b.y - b.r * 0.3, Math.max(2, b.r * 0.22), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      } else {
+        // Forest sunlit lime-green meadow dapples
+        ctx.save();
+        for (let i = 0; i < 12; i++) {
+          const dx = ((i * 173 + 60) % this.width);
+          const dy = ((i * 119 + 45) % this.height);
+          ctx.fillStyle = "rgba(155, 238, 65, 0.24)";
+          ctx.beginPath();
+          ctx.ellipse(dx, dy, 75 + (i % 3) * 28, 36 + (i % 2) * 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    drawSingleHouse(ctx, x, bottomY, wallW, wallH, roofH, wallColor, roofColor, theme, showDoor, lightSources) {
+      const topY = bottomY - wallH;
+      const overhang = 5;
+
+      // Soft ground shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
+      this.roundRect(ctx, x + 3, bottomY - 5, wallW, 10, 5);
+      ctx.fill();
+
+      // Clean flat grey house body with softly rounded bottom corners (matching reference image)
+      ctx.fillStyle = wallColor;
+      ctx.beginPath();
+      ctx.moveTo(x, topY);
+      ctx.lineTo(x + wallW, topY);
+      ctx.lineTo(x + wallW, bottomY - 6);
+      ctx.quadraticCurveTo(x + wallW, bottomY, x + wallW - 6, bottomY);
+      ctx.lineTo(x + 6, bottomY);
+      ctx.quadraticCurveTo(x, bottomY, x, bottomY - 6);
+      ctx.closePath();
+      ctx.fill();
+
+      // Subtle cozy door or glowing window on front cottages
+      if (showDoor) {
+        const doorW = Math.min(18, wallW * 0.28);
+        const doorH = Math.min(24, wallH * 0.42);
+        ctx.fillStyle = theme.house.door;
+        this.roundRect(ctx, x + wallW / 2 - doorW / 2, bottomY - doorH, doorW, doorH, 4);
+        ctx.fill();
+        // Warm window above/beside
+        if (wallH >= 48) {
+          ctx.fillStyle = theme.house.windowGlow;
+          this.roundRect(ctx, x + wallW / 2 - 7, topY + 12, 14, 12, 3);
+          ctx.fill();
+          lightSources.push({ x: x + wallW / 2, y: topY + 18, r: 44, color: theme.lantern.glow });
+        }
+      }
+
+      // Tall crisp pointed triangular roof (signature shape of all 3 reference maps!)
+      ctx.fillStyle = roofColor;
+      ctx.beginPath();
+      ctx.moveTo(x + wallW / 2, topY - roofH);
+      ctx.lineTo(x + wallW + overhang, topY + 1);
+      ctx.lineTo(x - overhang, topY + 1);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    drawCottageCluster(ctx, cot, theme, lightSources) {
+      const ts = this.tileSize;
+      const baseX = cot.col * ts;
+      const baseW = cot.span * ts;
+      const bottomY = (cot.row + 3) * ts - 2;
+
+      if (cot.span >= 4) {
+        // Two overlapping/side-by-side pointed-roof houses matching the reference banners!
+        if (theme.id === "bubblegum") {
+          // Tall back-right house + tall front-left house + cozy shorter center cottage
+          this.drawSingleHouse(ctx, baseX + baseW * 0.48, bottomY - 6, baseW * 0.46, 56, 48, theme.house.backWall, theme.house.backRoof, theme, false, lightSources);
+          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.46, 62, 52, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+          this.drawSingleHouse(ctx, baseX + baseW * 0.34, bottomY + 2, baseW * 0.34, 28, 38, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
+        } else if (theme.id === "ocean") {
+          // Two taller pastel-pink-roofed houses + cozy low house on left (matches Water Ocean banner)
+          this.drawSingleHouse(ctx, baseX + baseW * 0.48, bottomY - 4, baseW * 0.46, 60, 48, theme.house.backWall, theme.house.backRoof, theme, true, lightSources);
+          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.42, 34, 42, theme.house.frontWall, theme.house.frontRoof, theme, false, lightSources);
+        } else {
+          // Forest: classic pair of tall grey houses with dark olive/espresso triangular roofs
+          this.drawSingleHouse(ctx, baseX + baseW * 0.46, bottomY - 6, baseW * 0.48, 60, 52, theme.house.backWall, theme.house.backRoof, theme, false, lightSources);
+          this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW * 0.48, 62, 54, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+        }
+      } else {
+        this.drawSingleHouse(ctx, baseX + 4, bottomY, baseW - 8, 56, 46, theme.house.frontWall, theme.house.frontRoof, theme, true, lightSources);
+      }
+    }
+
+    drawTile(ctx, zoneDef, theme, ch, x, y, c, r, lightSources) {
       const ts = this.tileSize;
       const checker = (c + r) % 2 === 0;
-      const gp = zoneDef.groundPalette;
 
-      // Base ground under everything
-      ctx.fillStyle = checker ? gp.base : gp.alt;
-      ctx.fillRect(x, y, ts, ts);
+      // Subtle tile variation only on Forest meadow so Bubblegum clouds & Ocean bubbles shine cleanly
+      if (theme.id === "forest" && checker && (ch === "." || ch === "t" || ch === "f")) {
+        ctx.fillStyle = "rgba(145, 224, 58, 0.16)";
+        ctx.fillRect(x, y, ts, ts);
+      }
+
+      // Cottage tiles (R, h, d) are drawn cohesively in drawCottageCluster
+      if (ch === "R" || ch === "h" || ch === "d") {
+        return;
+      }
 
       if (ch === ".") {
-        // Subtle grass/moss tufts
-        if ((c * 7 + r * 13) % 5 === 0) {
-          ctx.fillStyle = "rgba(255,255,255,0.04)";
-          ctx.fillRect(x + 8, y + 14, 3, 7);
-          ctx.fillRect(x + 12, y + 17, 3, 5);
+        if ((c * 7 + r * 13) % 6 === 0) {
+          ctx.fillStyle = theme.ground.grassTuft;
+          ctx.fillRect(x + 10, y + 16, 3, 7);
+          ctx.fillRect(x + 15, y + 19, 3, 5);
         }
         return;
       }
 
       if (ch === "p") {
-        ctx.fillStyle = gp.path;
+        // Clean cool silver-grey path (matches the grey strip along the bottom of all 3 reference banners!)
+        ctx.fillStyle = theme.path.fill;
         ctx.fillRect(x, y, ts, ts);
-        ctx.fillStyle = gp.pathEdge;
-        ctx.fillRect(x + 4, y + 6, 10, 7);
-        ctx.fillRect(x + 22, y + 20, 11, 8);
+        ctx.fillStyle = theme.path.edge;
+        ctx.fillRect(x + 5, y + 7, 10, 5);
+        ctx.fillRect(x + 22, y + 24, 11, 5);
+        ctx.fillStyle = theme.path.pebble;
+        ctx.fillRect(x + 20, y + 9, 8, 4);
         return;
       }
 
       if (ch === "s") {
-        // Shrine stone floor
-        ctx.fillStyle = zoneDef.theme === "synapse" ? "#26404d" : "#4a4e57";
+        // Shrine plaza tile
+        ctx.fillStyle = theme.shrine.fill;
         ctx.fillRect(x, y, ts, ts);
-        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.strokeStyle = theme.shrine.border;
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 1, y + 1, ts - 2, ts - 2);
         return;
       }
 
       if (ch === "b") {
-        // Wooden bridge / harbor boardwalk
-        ctx.fillStyle = "#5c412d";
+        // Bridge / pier boardwalk
+        ctx.fillStyle = theme.bridge.fill;
         ctx.fillRect(x, y, ts, ts);
-        ctx.fillStyle = "#453021";
+        ctx.fillStyle = theme.bridge.plank;
         for (let i = 0; i < ts; i += 8) {
           ctx.fillRect(x, y + i, ts, 2);
         }
-        ctx.fillStyle = "rgba(255,220,180,0.07)";
+        ctx.fillStyle = theme.bridge.highlight;
         ctx.fillRect(x + 2, y + 2, ts - 4, 3);
         return;
       }
 
       if (ch === "w") {
         const wave = Math.sin(this.elapsed * 2.2 + c * 0.8 + r * 0.5) * 0.5 + 0.5;
-        ctx.fillStyle = zoneDef.theme === "cardia" ? "#1e2e3d" : "#152b3b";
+        ctx.fillStyle = theme.water.fill;
         ctx.fillRect(x, y, ts, ts);
-        ctx.fillStyle =
-          zoneDef.theme === "cardia"
-            ? `rgba(217, 91, 102, ${0.12 + wave * 0.14})`
-            : `rgba(110, 185, 215, ${0.1 + wave * 0.12})`;
+        ctx.fillStyle = theme.water.ripple;
         ctx.fillRect(x + 5, y + 10 + wave * 4, 18, 3);
         ctx.fillRect(x + 16, y + 25 - wave * 3, 15, 2.5);
         return;
       }
 
       if (ch === "t") {
-        // Mysterious twilight pine tree
-        ctx.fillStyle = "rgba(0,0,0,0.3)";
+        // Stylized reference-image tree: chunky dark rounded trunk + overlapping translucent bubble circles!
+        ctx.fillStyle = "rgba(0, 0, 0, 0.14)";
         ctx.beginPath();
-        ctx.ellipse(x + 20, y + 33, 14, 6, 0, 0, Math.PI * 2);
+        ctx.ellipse(x + 20, y + 35, 13, 5, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = "#3a281d";
-        ctx.fillRect(x + 16, y + 24, 8, 12);
-        const foliage = zoneDef.theme === "synapse" ? "#153d47" : "#16382b";
-        const highlight = zoneDef.theme === "synapse" ? "#1f5966" : "#22523f";
-        ctx.fillStyle = foliage;
-        ctx.beginPath();
-        ctx.moveTo(x + 20, y + 2);
-        ctx.lineTo(x + 36, y + 27);
-        ctx.lineTo(x + 4, y + 27);
-        ctx.closePath();
+
+        // Rounded chunky trunk (matching top banner tree)
+        ctx.fillStyle = theme.tree.trunk;
+        this.roundRect(ctx, x + 13, y + 18, 14, 18, 4);
         ctx.fill();
-        ctx.fillStyle = highlight;
-        ctx.beginPath();
-        ctx.moveTo(x + 20, y + 4);
-        ctx.lineTo(x + 31, y + 20);
-        ctx.lineTo(x + 9, y + 20);
-        ctx.closePath();
-        ctx.fill();
-        return;
-      }
 
-      if (ch === "r") {
-        // Pale limestone / cliff rock
-        ctx.fillStyle = "#52555c";
-        ctx.fillRect(x + 1, y + 1, ts - 2, ts - 2);
-        ctx.fillStyle = "#6e7178";
-        ctx.fillRect(x + 3, y + 3, ts - 8, 14);
-        ctx.fillStyle = "#3b3e45";
-        ctx.fillRect(x + 3, y + 26, ts - 6, 11);
-        return;
-      }
-
-      if (ch === "R") {
-        // Cottage gabled roof
-        ctx.fillStyle = zoneDef.theme === "cardia" ? "#5c2732" : "#3b4257";
-        ctx.fillRect(x, y + 4, ts, ts - 4);
-        ctx.fillStyle = zoneDef.theme === "cardia" ? "#783543" : "#4e5873";
-        ctx.fillRect(x, y + 4, ts, 10);
-        ctx.fillStyle = "rgba(0,0,0,0.22)";
-        ctx.fillRect(x, y + ts - 4, ts, 4);
-        return;
-      }
-
-      if (ch === "h" || ch === "d") {
-        // Cottage stone wall + glowing window or door
-        ctx.fillStyle = "#6d675c";
-        ctx.fillRect(x, y, ts, ts);
-        ctx.fillStyle = "#575249";
-        ctx.fillRect(x, y + ts - 5, ts, 5);
-        if (ch === "d") {
-          ctx.fillStyle = "#3b281c";
-          ctx.fillRect(x + 11, y + 10, 18, 30);
-          ctx.fillStyle = "#e6b85c";
-          ctx.fillRect(x + 24, y + 24, 3, 3);
-        } else if ((c + r) % 2 === 1) {
-          // Warm lit cottage window
-          ctx.fillStyle = "#2b241d";
-          ctx.fillRect(x + 11, y + 11, 18, 16);
-          ctx.fillStyle = "#f2be63";
-          ctx.fillRect(x + 13, y + 13, 14, 12);
-          ctx.fillStyle = "#57402a";
-          ctx.fillRect(x + 19, y + 13, 2, 12);
-          ctx.fillRect(x + 13, y + 18, 14, 2);
-          lightSources.push({ x: x + 20, y: y + 20, r: 58, color: "rgba(255, 195, 95, 0.25)" });
+        // 7 overlapping translucent circles for lush bubbly canopy
+        const offsets = [
+          [-9, -2, 10],
+          [9, -1, 10],
+          [0, -10, 11],
+          [-7, -10, 9],
+          [7, -9, 9],
+          [0, -2, 10],
+          [11, 4, 8]
+        ];
+        const leaves = theme.tree.leaves;
+        const seed = (c * 3 + r * 5) % leaves.length;
+        for (let i = 0; i < offsets.length; i++) {
+          const [ox, oy, rad] = offsets[i];
+          ctx.fillStyle = leaves[(seed + i) % leaves.length];
+          ctx.beginPath();
+          ctx.arc(x + 20 + ox, y + 16 + oy, rad, 0, Math.PI * 2);
+          ctx.fill();
         }
         return;
       }
 
+      if (ch === "r") {
+        // Smooth rounded cliff rock matching the flat-art aesthetic
+        ctx.fillStyle = theme.rock.fill;
+        this.roundRect(ctx, x + 2, y + 2, ts - 4, ts - 4, 8);
+        ctx.fill();
+        ctx.fillStyle = theme.rock.top;
+        this.roundRect(ctx, x + 5, y + 4, ts - 10, 13, 5);
+        ctx.fill();
+        ctx.fillStyle = theme.rock.bottom;
+        this.roundRect(ctx, x + 5, y + 26, ts - 10, 9, 4);
+        ctx.fill();
+        return;
+      }
+
       if (ch === "l") {
-        // Glowing lantern post
-        ctx.fillStyle = gp.path;
+        // Glowing lantern post on grey path base
+        ctx.fillStyle = theme.path.fill;
         ctx.fillRect(x, y, ts, ts);
-        ctx.fillStyle = "#2b2a2f";
+        ctx.fillStyle = "#3f4450";
         ctx.fillRect(x + 18, y + 12, 4, 22);
         const flicker = Math.sin(this.elapsed * 5 + c * 3) * 0.08 + 0.92;
-        const glowColor =
-          zoneDef.theme === "cardia"
-            ? "rgba(255, 110, 110, 0.45)"
-            : zoneDef.theme === "synapse"
-            ? "rgba(90, 240, 235, 0.48)"
-            : "rgba(255, 200, 105, 0.48)";
-        ctx.fillStyle = zoneDef.theme === "synapse" ? "#7cf7ff" : zoneDef.theme === "cardia" ? "#ff8c8c" : "#ffd678";
+        ctx.fillStyle = theme.lantern.bulb;
         ctx.beginPath();
-        ctx.arc(x + 20, y + 11, 6 * flicker, 0, Math.PI * 2);
+        ctx.arc(x + 20, y + 11, 6.5 * flicker, 0, Math.PI * 2);
         ctx.fill();
-        lightSources.push({ x: x + 20, y: y + 12, r: 105 * flicker, color: glowColor });
+        lightSources.push({ x: x + 20, y: y + 12, r: 95 * flicker, color: theme.lantern.glow });
         return;
       }
 
       if (ch === "g") {
         // Carved stone pillar
-        ctx.fillStyle = "#7b7a75";
-        ctx.fillRect(x + 8, y + 4, 24, 32);
-        ctx.fillStyle = "#9c9a92";
-        ctx.fillRect(x + 6, y + 2, 28, 7);
-        ctx.fillRect(x + 6, y + 31, 28, 6);
+        ctx.fillStyle = theme.pillar.fill;
+        this.roundRect(ctx, x + 8, y + 4, 24, 32, 4);
+        ctx.fill();
+        ctx.fillStyle = theme.pillar.cap;
+        this.roundRect(ctx, x + 6, y + 2, 28, 7, 3);
+        ctx.fill();
+        this.roundRect(ctx, x + 6, y + 31, 28, 6, 3);
+        ctx.fill();
         return;
       }
 
       if (ch === "f") {
-        // Bioluminescent roots / fungi (walkable)
-        const pulse = Math.sin(this.elapsed * 3 + c + r) * 0.25 + 0.75;
-        ctx.fillStyle = `rgba(92, 240, 235, ${0.45 * pulse})`;
+        // Glowing theme flora / bubble cluster (walkable)
+        const pulse = Math.sin(this.elapsed * 3 + c + r) * 0.2 + 0.8;
+        ctx.fillStyle = theme.flora.color;
         ctx.beginPath();
-        ctx.arc(x + 15, y + 22, 5, 0, Math.PI * 2);
-        ctx.arc(x + 26, y + 16, 4, 0, Math.PI * 2);
+        ctx.arc(x + 15, y + 22, 6 * pulse, 0, Math.PI * 2);
+        ctx.arc(x + 26, y + 16, 4.5 * pulse, 0, Math.PI * 2);
         ctx.fill();
-        lightSources.push({ x: x + 20, y: y + 20, r: 65 * pulse, color: "rgba(85, 235, 230, 0.3)" });
+        lightSources.push({ x: x + 20, y: y + 20, r: 58 * pulse, color: theme.flora.glow });
         return;
       }
 
       if (ch === "o") {
-        // Shattered Codex Obelisk / Shrine Altar
-        ctx.fillStyle = "#3a404a";
+        // Codex Obelisk / Shrine Altar
+        ctx.fillStyle = theme.shrine.fill;
         ctx.fillRect(x, y, ts, ts);
         const seals = this.state.seals.length;
-        const glow = 0.55 + Math.sin(this.elapsed * 2.5) * 0.15 + seals * 0.1;
-        ctx.fillStyle = "#5a6370";
+        const glow = 0.65 + Math.sin(this.elapsed * 2.5) * 0.15 + seals * 0.08;
+        ctx.fillStyle = theme.obelisk.body;
         ctx.beginPath();
         ctx.moveTo(x + 20, y + 2);
         ctx.lineTo(x + 32, y + 34);
         ctx.lineTo(x + 8, y + 34);
         ctx.closePath();
         ctx.fill();
-        // Glowing rune core
-        const coreColor =
-          zoneDef.theme === "cardia"
-            ? "#ff7585"
-            : zoneDef.theme === "synapse"
-            ? "#75fff5"
-            : "#ffe082";
-        ctx.fillStyle = coreColor;
+        ctx.fillStyle = theme.obelisk.core;
         ctx.globalAlpha = Math.min(1, glow);
         ctx.beginPath();
-        ctx.arc(x + 20, y + 18, 5.5, 0, Math.PI * 2);
+        ctx.arc(x + 20, y + 18, 6, 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 1;
         lightSources.push({
           x: x + 20,
           y: y + 18,
-          r: 135 + seals * 25,
-          color:
-            zoneDef.theme === "cardia"
-              ? "rgba(255, 110, 125, 0.45)"
-              : zoneDef.theme === "synapse"
-              ? "rgba(105, 255, 245, 0.45)"
-              : "rgba(255, 215, 115, 0.5)"
+          r: 120 + seals * 20,
+          color: theme.obelisk.glow
         });
       }
     }
@@ -1071,19 +1222,15 @@
       }
     }
 
-    drawAtmosphere(ctx, zoneDef, lightSources, sealsFactor) {
-      // Soft ambient darkness overlay reduced as Seals are restored
-      const baseDarkness = Math.max(0.08, 0.44 - sealsFactor * 0.34);
+    drawAtmosphere(ctx, zoneDef, theme, lightSources, sealsFactor) {
+      // Gentle luminous glow without muddying the vibrant Forest / Bubblegum / Ocean palettes
       ctx.save();
-
-      // Offscreen-free soft vignette + twilight overlay
-      ctx.fillStyle = zoneDef.ambientTint;
-      ctx.globalAlpha = baseDarkness * 1.45;
+      ctx.fillStyle = theme.tint;
       ctx.fillRect(0, 0, this.width, this.height);
 
-      // Additive radial glow from lanterns, shrines, obelisk, and player's Lantern of Clarity
+      // Soft glowing aura around lanterns, shrines, and player's Lantern of Clarity
       ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.72;
       for (const ls of lightSources) {
         const grad = ctx.createRadialGradient(ls.x, ls.y, 4, ls.x, ls.y, ls.r);
         grad.addColorStop(0, ls.color);
@@ -1095,13 +1242,13 @@
       }
       ctx.restore();
 
-      // Drifting mysterious fog ribbons (fade away as Seals are restored)
+      // Subtle dreamy mist wisps that fade as Seals are restored
       if (!this.state.victoryTriggered) {
-        const fogOpacity = Math.max(0.03, 0.24 - sealsFactor * 0.18);
+        const fogOpacity = Math.max(0.02, 0.14 - sealsFactor * 0.1);
         ctx.save();
         ctx.globalAlpha = fogOpacity;
-        ctx.fillStyle = zoneDef.fogColor;
-        const shift = this.reducedMotion ? 0 : (this.elapsed * 18) % (this.width + 260);
+        ctx.fillStyle = theme.fogColor;
+        const shift = this.reducedMotion ? 0 : (this.elapsed * 16) % (this.width + 260);
         for (let i = 0; i < 3; i++) {
           const fx = ((shift + i * 360) % (this.width + 260)) - 130;
           const fy = 110 + i * 195 + Math.sin(this.elapsed * 0.5 + i) * 18;
@@ -1113,28 +1260,41 @@
       }
     }
 
-    drawWarpHints(ctx, zoneDef) {
+    drawWarpHints(ctx, zoneDef, theme) {
       ctx.save();
-      const pulse = 0.5 + Math.sin(this.elapsed * 3.5) * 0.3;
-      ctx.fillStyle = `rgba(235, 200, 120, ${pulse})`;
+      const pulse = 0.82 + Math.sin(this.elapsed * 3.5) * 0.16;
+      ctx.globalAlpha = pulse;
       ctx.font = "700 11px system-ui, sans-serif";
-      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
 
       for (const w of zoneDef.warps || []) {
         const cx = (w.x + w.w / 2) * this.tileSize;
         const cy = (w.y + w.h / 2) * this.tileSize;
         const target = window.AnatomyWorld.WorldData.ZONES[w.targetZone];
+        let text = "";
+        let tx = cx;
+        let ty = cy;
         if (w.y === 0) {
-          ctx.fillText(`▲ ${target.name}`, cx, 16);
+          text = `▲ ${target.name}`;
+          ty = 15;
         } else if (w.y >= this.rows - 1) {
-          ctx.fillText(`▼ ${target.name}`, cx, this.height - 8);
+          text = `▼ ${target.name}`;
+          ty = this.height - 15;
         } else if (w.x === 0) {
-          ctx.textAlign = "left";
-          ctx.fillText(`◀ ${target.name}`, 10, cy + 4);
+          text = `◀ ${target.name}`;
+          tx = 64;
         } else if (w.x >= this.cols - 1) {
-          ctx.textAlign = "right";
-          ctx.fillText(`${target.name} ▶`, this.width - 10, cy + 4);
+          text = `${target.name} ▶`;
+          tx = this.width - 64;
         }
+        if (!text) continue;
+        const tw = ctx.measureText(text).width + 16;
+        ctx.fillStyle = theme.warpBg;
+        this.roundRect(ctx, tx - tw / 2, ty - 10, tw, 20, 10);
+        ctx.fill();
+        ctx.fillStyle = theme.warpLabel;
+        ctx.textAlign = "center";
+        ctx.fillText(text, tx, ty + 0.5);
       }
       ctx.restore();
     }
