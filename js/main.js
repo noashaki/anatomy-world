@@ -372,6 +372,10 @@
 
     saveManualQuestionsToStorage();
     renderManualQuestionsList();
+    // Persist referenced Anki diagrams to IndexedDB in the background so they survive page refreshes
+    if (AW.AnkiImporter && typeof AW.AnkiImporter.cacheCardsMediaToIdb === "function") {
+      AW.AnkiImporter.cacheCardsMediaToIdb(picked).catch(() => {});
+    }
     ankiError.hidden = true;
     ankiStatus.hidden = false;
     ankiStatus.textContent =
@@ -385,6 +389,8 @@
     onNpcInteract: openNpcEncounter,
     onSignRead: openSignModal
   });
+
+  btnMute.textContent = engine.sound.muted ? "🔇" : "🔊";
 
   if (engine.hasSavedGame()) {
     btnContinueSave.hidden = false;
@@ -538,7 +544,21 @@
     }
   });
 
+  let clearConfirmTimer = null;
   btnClearManual.addEventListener("click", () => {
+    if (manualQuestions.length >= 5 && btnClearManual.dataset.armed !== "1") {
+      btnClearManual.dataset.armed = "1";
+      btnClearManual.textContent = `Confirm Clear (${manualQuestions.length})?`;
+      if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+      clearConfirmTimer = setTimeout(() => {
+        btnClearManual.dataset.armed = "0";
+        btnClearManual.textContent = "Clear All";
+      }, 3500);
+      return;
+    }
+    if (clearConfirmTimer) clearTimeout(clearConfirmTimer);
+    btnClearManual.dataset.armed = "0";
+    btnClearManual.textContent = "Clear All";
     manualQuestions = [];
     saveManualQuestionsToStorage();
     renderManualQuestionsList();
@@ -658,9 +678,11 @@
   function openSignModal(text) {
     engine.setPaused(true);
     activeEncounter = { type: "sign" };
-    encPortrait.innerHTML = `<span style="font-size:26px">🪧</span>`;
-    encNpcName.textContent = "Carved Signpost";
-    encNpcTitle.textContent = AW.WorldData.ZONES[engine.state.zone].name;
+    const zoneDef = AW.WorldData.ZONES[engine.state.zone];
+    const isIndoors = Boolean(zoneDef && zoneDef.isInterior);
+    encPortrait.innerHTML = `<span style="font-size:26px">${isIndoors ? "📜" : "🪧"}</span>`;
+    encNpcName.textContent = isIndoors ? "Study Notes" : "Carved Signpost";
+    encNpcTitle.textContent = zoneDef ? zoneDef.name : engine.state.zone;
     encProgressPill.hidden = true;
     encNarrativeView.hidden = false;
     encQuestionView.hidden = true;
@@ -861,6 +883,18 @@
     qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
 
     qNpcIntro.textContent = `"${q.npcIntro}"`;
+    function syncQuestionOcclusion() {
+      if (!activeEncounter || activeEncounter.currentQuestion !== q) return;
+      AW.AnkiImporter.renderOcclusionSvg(
+        qOcclusionSvg,
+        q.occlusion,
+        Boolean(activeEncounter.revealed),
+        qImageEl.naturalWidth,
+        qImageEl.naturalHeight
+      );
+    }
+
+    qImageEl.onload = syncQuestionOcclusion;
     AW.AnkiImporter.renderOcclusionSvg(qOcclusionSvg, q.occlusion, false);
     if (hasFrontDiagram) {
       qImageBarLabel.textContent = q.occlusion
@@ -870,6 +904,7 @@
         : "Diagram from your study notes";
       qImageEl.alt = q.imageCaption ? `Study diagram related to ${sysMeta.name}` : "Anatomy diagram from your study notes";
       qImageWrap.hidden = false;
+      btnZoomQImage.hidden = false;
       if (q.imageUrl) {
         qImageEl.src = q.imageUrl;
       } else if (q.ankiMediaId) {
@@ -879,7 +914,10 @@
           if (url) {
             qImageEl.src = url;
           } else {
-            qImageWrap.hidden = true;
+            AW.AnkiImporter.renderOcclusionSvg(qOcclusionSvg, null, false);
+            btnZoomQImage.hidden = true;
+            qImageBarLabel.textContent =
+              "Diagram unavailable after reload — re-upload your Anki file in ✏️ Questions to restore images.";
           }
         });
       }
@@ -951,7 +989,13 @@
 
     const q = activeEncounter.currentQuestion;
     if (q && q.occlusion) {
-      AW.AnkiImporter.renderOcclusionSvg(qOcclusionSvg, q.occlusion, true);
+      AW.AnkiImporter.renderOcclusionSvg(
+        qOcclusionSvg,
+        q.occlusion,
+        true,
+        qImageEl.naturalWidth,
+        qImageEl.naturalHeight
+      );
       qImageBarLabel.textContent = "✓ Masked region uncovered — compare and rate 1–10";
     }
 
@@ -976,6 +1020,9 @@
     }
 
     engine.sound.playInteract();
+    if (fcRatingBox && typeof fcRatingBox.scrollIntoView === "function") {
+      fcRatingBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
   });
 
   function submitFlashcardRating(rating, q) {
@@ -1158,27 +1205,71 @@
     tabQuests.innerHTML = `<div class="codex-list">${items.join("")}</div>`;
   }
 
+  let codexMasteryFilter = "all";
+  let codexMasteryQuery = "";
+
   function renderMasteryTab() {
     const state = engine.state;
     const ids = state.deckMeta.deckIds || Object.keys(state.questionMap);
-    const rows = ids.map((id) => {
+    let masteredCount = 0;
+    let reviewCount = 0;
+    let unseenCount = 0;
+
+    const entries = [];
+    for (const id of ids) {
       const q = state.questionMap[id];
-      if (!q) return "";
+      if (!q) continue;
       const m = state.mastery[id];
+      let bucket = "unseen";
+      if (m && m.mastered) {
+        bucket = "mastered";
+        masteredCount++;
+      } else if (m && m.needsReview) {
+        bucket = "review";
+        reviewCount++;
+      } else {
+        unseenCount++;
+      }
+      entries.push({ id, q, m, bucket });
+    }
+
+    const qLower = codexMasteryQuery.trim().toLowerCase();
+    const filtered = entries.filter(({ q, bucket }) => {
+      if (codexMasteryFilter !== "all" && bucket !== codexMasteryFilter) return false;
+      if (qLower) {
+        const hay = `${q.topic || ""} ${q.prompt || ""} ${q.sourceSnippet || ""} ${q.ankiDeckName || ""}`.toLowerCase();
+        if (!hay.includes(qLower)) return false;
+      }
+      return true;
+    });
+
+    const filterButtons = [
+      { key: "all", label: `All (${entries.length})` },
+      { key: "review", label: `Needs Review (${reviewCount})` },
+      { key: "unseen", label: `Unseen (${unseenCount})` },
+      { key: "mastered", label: `Mastered (${masteredCount})` }
+    ]
+      .map(
+        (f) =>
+          `<button type="button" class="codex-filter-chip ${codexMasteryFilter === f.key ? "active" : ""}" data-filter="${f.key}">${f.label}</button>`
+      )
+      .join("");
+
+    const rows = filtered.slice(0, 120).map(({ q, m }) => {
       const sysName = (AW.SYSTEM_META[q.system] || AW.SYSTEM_META.general).name;
       const ratingNote = m && Number.isFinite(m.lastRating) ? ` (${m.lastRating}/10)` : "";
       let statusPill = `<span class="pill pill-muted">Unseen</span>`;
       if (m && m.mastered) statusPill = `<span class="pill pill-emerald">Mastered${ratingNote}</span>`;
       else if (m && m.needsReview) statusPill = `<span class="pill pill-crimson">Needs Review${ratingNote}</span>`;
 
-      const typeBadge = q.questionType === "flashcard" ? "🃏 " : "";
+      const typeBadge = q.ankiKind === "image-occlusion" ? "🖼 " : q.questionType === "flashcard" ? "🃏 " : "";
       const thumbHtml = q.imageUrl
         ? `<img class="codex-thumb" src="${escapeHtml(q.imageUrl)}" alt="${escapeHtml(q.imageCaption || q.topic)}" data-zoom-src="${escapeHtml(q.imageUrl)}" data-zoom-caption="${escapeHtml(q.imageCaption || q.topic)}" />`
         : "";
 
       return `<div class="codex-item">
         <div class="codex-item-head">
-          <strong>${typeBadge}${q.imageUrl ? "🖼 " : ""}${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
+          <strong>${typeBadge}${q.imageUrl && q.ankiKind !== "image-occlusion" ? "🖼 " : ""}${escapeHtml(q.topic)} <span class="muted">• ${escapeHtml(sysName)}</span></strong>
           ${statusPill}
         </div>
         <div class="codex-item-body">
@@ -1187,7 +1278,41 @@
         </div>
       </div>`;
     });
-    tabMastery.innerHTML = `<div class="codex-list">${rows.join("")}</div>`;
+
+    const moreNote =
+      filtered.length > 120
+        ? `<p class="muted" style="text-align:center; font-size:0.8rem">Showing first 120 of ${filtered.length} matching cards — use search above to narrow down.</p>`
+        : "";
+
+    tabMastery.innerHTML = `
+      <div class="codex-filter-bar">
+        <div class="codex-filter-chips">${filterButtons}</div>
+        <input id="codex-mastery-search" type="search" class="codex-search-input" placeholder="Search cards…" value="${escapeHtml(codexMasteryQuery)}" />
+      </div>
+      <div class="codex-list">${rows.length ? rows.join("") : `<p class="muted" style="text-align:center; padding:16px 0">No cards match this filter.</p>`}${moreNote}</div>
+    `;
+
+    tabMastery.querySelectorAll(".codex-filter-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        codexMasteryFilter = btn.dataset.filter;
+        renderMasteryTab();
+      });
+    });
+
+    const searchInput = document.getElementById("codex-mastery-search");
+    if (searchInput) {
+      searchInput.addEventListener("input", () => {
+        codexMasteryQuery = searchInput.value;
+        const caret = searchInput.selectionStart;
+        renderMasteryTab();
+        const nextInp = document.getElementById("codex-mastery-search");
+        if (nextInp) {
+          nextInp.focus();
+          if (caret !== null) nextInp.setSelectionRange(caret, caret);
+        }
+      });
+    }
+
     tabMastery.querySelectorAll(".codex-thumb").forEach((imgEl) => {
       imgEl.addEventListener("click", () => {
         openImageLightbox(imgEl.dataset.zoomSrc, imgEl.dataset.zoomCaption);
@@ -1263,14 +1388,25 @@
     victoryModal.hidden = true;
     gameScreen.hidden = true;
     setupScreen.hidden = false;
+    if (engine.hasSavedGame()) btnContinueSave.hidden = false;
   });
 
   // ================= IMAGE ZOOM LIGHTBOX =================
   function openImageLightbox(src, caption, occlusion, revealed) {
     if (!src) return;
+    const renderLbOcclusion = () => {
+      AW.AnkiImporter.renderOcclusionSvg(
+        lightboxOcclusionSvg,
+        occlusion || null,
+        Boolean(revealed),
+        lightboxImg.naturalWidth,
+        lightboxImg.naturalHeight
+      );
+    };
+    lightboxImg.onload = renderLbOcclusion;
     lightboxImg.src = src;
     lightboxCaption.textContent = caption || "Study Diagram";
-    AW.AnkiImporter.renderOcclusionSvg(lightboxOcclusionSvg, occlusion || null, Boolean(revealed));
+    renderLbOcclusion();
     imageLightbox.hidden = false;
   }
 
@@ -1321,9 +1457,10 @@
       const inInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
       if (!encQuestionView.hidden && activeEncounter && !activeEncounter.answered) {
         if (activeEncounter.isFlashcard) {
-          if (!activeEncounter.revealed && !inInput && (e.code === "Enter" || e.code === "Space")) {
+          if (!activeEncounter.revealed && ((!inInput && (e.code === "Enter" || e.code === "Space")) || (inInput && (e.metaKey || e.ctrlKey) && e.code === "Enter"))) {
+            e.preventDefault();
             btnRevealAnswer.click();
-          } else if (activeEncounter.revealed) {
+          } else if (activeEncounter.revealed && !inInput) {
             const ratingKey = e.key === "0" ? 10 : Number(e.key);
             if (ratingKey >= 1 && ratingKey <= 10) {
               const rBtn = fcRatingScale.querySelector(`[data-rating="${ratingKey}"]`);
@@ -1345,7 +1482,8 @@
     }
 
     if (!codexModal.hidden) {
-      if (e.code === "Escape" || e.code === "KeyC" || e.code === "KeyM") {
+      const inCodexInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+      if (e.code === "Escape" || (!inCodexInput && (e.code === "KeyC" || e.code === "KeyM"))) {
         closeCodexModal();
       }
       return;
@@ -1375,6 +1513,16 @@
 
   window.addEventListener("keyup", (e) => {
     engine.keys[e.code] = false;
+  });
+
+  // Prevent stuck movement keys if window loses focus or user switches browser tabs
+  function clearMovementInputs() {
+    engine.keys = {};
+    engine.touchDir = { x: 0, y: 0 };
+  }
+  window.addEventListener("blur", clearMovementInputs);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearMovementInputs();
   });
 
   // Clicking on the canvas near an NPC triggers interact
