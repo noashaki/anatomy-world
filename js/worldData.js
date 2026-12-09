@@ -889,10 +889,15 @@
     }
   ];
 
+  const REALM_ORDER = ["forest", "bubblegum", "ocean"];
+
   const MAP_THEMES = {
     forest: {
       id: "forest",
       name: "Forest",
+      emoji: "🌲",
+      unlockOrder: 1,
+      unlockSummary: "Starting Realm",
       tagline: "Sunlit lime meadows, dark-roofed cottages & emerald bubble trees",
       ground: { base: "#c8ff6e", alt: "#bff762", grassTuft: "rgba(42, 168, 72, 0.22)" },
       path: { fill: "#cfd8df", edge: "#bcc7d0", pebble: "#e1e8ed" },
@@ -931,6 +936,9 @@
     bubblegum: {
       id: "bubblegum",
       name: "Bubblegum Sky",
+      emoji: "☁️",
+      unlockOrder: 2,
+      unlockSummary: "Master 33% of your deck or claim 1 Seal",
       tagline: "Pastel pink skies, drifting magenta clouds & violet-roofed cottages",
       ground: { base: "#eca8f9", alt: "#e79ff5", grassTuft: "rgba(255, 105, 205, 0.25)" },
       path: { fill: "#cfd7df", edge: "#bec7d2", pebble: "#e5ebf0" },
@@ -969,6 +977,9 @@
     ocean: {
       id: "ocean",
       name: "Water Ocean",
+      emoji: "🌊",
+      unlockOrder: 3,
+      unlockSummary: "Master 66% of your deck or claim 2 Seals",
       tagline: "Cobalt blue waters, rising translucent bubbles & pastel-pink cottages",
       ground: { base: "#5175ff", alt: "#4b6ef7", grassTuft: "rgba(205, 226, 255, 0.18)" },
       path: { fill: "#cfd7df", edge: "#bcc6d0", pebble: "#e4ebf0" },
@@ -1082,6 +1093,7 @@
     SHOP_ITEMS,
     FAST_TRAVEL_SPAWNS,
     QUEST_DEFS,
+    REALM_ORDER,
     MAP_THEMES
   };
 })();
