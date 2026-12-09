@@ -78,6 +78,7 @@
       }));
       this.state = null;
       this.nearbyTarget = null;
+      this.moveTarget = null;
     }
 
     getTheme() {
@@ -239,6 +240,7 @@
       this.state = this.ensureStateDefaults(this.createFreshState(deck, mapTheme));
       this.keys = {};
       this.touchDir = { x: 0, y: 0 };
+      this.moveTarget = null;
       this.warpCooldown = 0;
       this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
       this.sound.setTheme(this.state.mapTheme);
@@ -267,6 +269,7 @@
         this.state = this.ensureStateDefaults(parsed);
         this.keys = {};
         this.touchDir = { x: 0, y: 0 };
+        this.moveTarget = null;
         this.warpCooldown = 0;
         this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
         this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : this.state.mapTheme);
@@ -350,6 +353,7 @@
       if (paused) {
         this.keys = {};
         this.touchDir = { x: 0, y: 0 };
+        this.moveTarget = null;
       }
     }
 
@@ -967,6 +971,7 @@
       this.state.player.dir = w.dir || this.state.player.dir;
       this.petPos = { x: this.state.player.x - 22, y: this.state.player.y };
       this.warpCooldown = 0.25;
+      this.moveTarget = null;
       if (!this.state.visitedZones.includes(w.targetZone)) {
         this.state.visitedZones.push(w.targetZone);
       }
@@ -994,6 +999,80 @@
           return;
         }
       }
+    }
+
+    handleCanvasTap(px, py) {
+      if (!this.state || this.paused) return;
+      const p = this.state.player;
+      const zoneDef = window.AnatomyWorld.WorldData.ZONES[this.state.zone];
+      if (!zoneDef) return;
+
+      // Check if user tapped an NPC, Chest, Sign, or Door/Portal
+      let tappedTarget = null;
+      const npcs = window.AnatomyWorld.WorldData.NPCS_BY_ZONE[this.state.zone] || [];
+      for (const npc of npcs) {
+        const nx = npc.x * this.tileSize;
+        const ny = npc.y * this.tileSize;
+        if (Math.hypot(px - nx, py - ny) < 36) {
+          tappedTarget = { x: nx, y: ny };
+          break;
+        }
+      }
+      if (!tappedTarget) {
+        const chests = (window.AnatomyWorld.WorldData.CHESTS_BY_ZONE || {})[this.state.zone] || [];
+        for (const chest of chests) {
+          if (this.state.openedChests.includes(chest.id)) continue;
+          const cx = chest.x * this.tileSize;
+          const cy = chest.y * this.tileSize;
+          if (Math.hypot(px - cx, py - cy) < 36) {
+            tappedTarget = { x: cx, y: cy };
+            break;
+          }
+        }
+      }
+      if (!tappedTarget) {
+        for (const sign of zoneDef.signs || []) {
+          const sx = (sign.x + 0.5) * this.tileSize;
+          const sy = (sign.y + 0.5) * this.tileSize;
+          if (Math.hypot(px - sx, py - sy) < 32) {
+            tappedTarget = { x: sx, y: sy };
+            break;
+          }
+        }
+      }
+      if (!tappedTarget) {
+        for (const w of zoneDef.warps || []) {
+          if (!w.isDoor && !w.isExit && !w.isSecretPortal) continue;
+          const wx = (w.x + w.w / 2) * this.tileSize;
+          const wy = (w.y + w.h / 2) * this.tileSize;
+          if (Math.hypot(px - wx, py - wy) < 42) {
+            tappedTarget = { x: wx, y: wy };
+            break;
+          }
+        }
+      }
+
+      if (tappedTarget) {
+        if (Math.hypot(p.x - tappedTarget.x, p.y - tappedTarget.y) < 62) {
+          this.moveTarget = null;
+          this.nearbyTarget = this.findNearbyTarget();
+          this.interact();
+        } else {
+          this.moveTarget = { x: tappedTarget.x, y: tappedTarget.y, interactOnArrive: true, stuckTime: 0 };
+        }
+        return;
+      }
+
+      // If tapping right on the player while near an interactive target, interact directly
+      if (Math.hypot(px - p.x, py - p.y) < 34 && this.nearbyTarget) {
+        this.moveTarget = null;
+        this.interact();
+        return;
+      }
+
+      const clampedX = Math.max(16, Math.min(this.width - 16, px));
+      const clampedY = Math.max(16, Math.min(this.height - 16, py));
+      this.moveTarget = { x: clampedX, y: clampedY, interactOnArrive: false, stuckTime: 0 };
     }
 
     update(dt) {
@@ -1062,6 +1141,30 @@
       if (this.keys["ArrowRight"] || this.keys["KeyD"]) dx += 1;
 
       const p = this.state.player;
+      let usingTapMove = false;
+      if (dx !== 0 || dy !== 0) {
+        this.moveTarget = null;
+      } else if (this.moveTarget) {
+        const mdx = this.moveTarget.x - p.x;
+        const mdy = this.moveTarget.y - p.y;
+        const mdist = Math.hypot(mdx, mdy);
+        const arriveDist = this.moveTarget.interactOnArrive ? 42 : 10;
+        if (mdist <= arriveDist) {
+          const shouldInteract = this.moveTarget.interactOnArrive;
+          this.moveTarget = null;
+          p.moving = false;
+          this.nearbyTarget = this.findNearbyTarget();
+          if (shouldInteract) {
+            this.interact();
+            return;
+          }
+        } else {
+          dx = mdx;
+          dy = mdy;
+          usingTapMove = true;
+        }
+      }
+
       if (dx !== 0 || dy !== 0) {
         const len = Math.hypot(dx, dy);
         dx /= len;
@@ -1085,6 +1188,22 @@
         if (this.canMoveTo(p.x, nextY)) {
           p.y = nextY;
           moved = true;
+        }
+
+        if (usingTapMove && this.moveTarget) {
+          if (!moved) {
+            this.moveTarget.stuckTime = (this.moveTarget.stuckTime || 0) + dt;
+            if (this.moveTarget.stuckTime > 0.25) {
+              const shouldInteract = this.moveTarget.interactOnArrive;
+              this.moveTarget = null;
+              if (shouldInteract) {
+                this.nearbyTarget = this.findNearbyTarget();
+                if (this.nearbyTarget) this.interact();
+              }
+            }
+          } else {
+            this.moveTarget.stuckTime = 0;
+          }
         }
 
         p.moving = moved;
@@ -1234,6 +1353,19 @@
         this.drawSecretPortal(ctx, zoneDef, lightSources);
       } else if (zoneDef.isTrophyHall) {
         this.drawTrophyHallDecor(ctx, lightSources);
+      }
+
+      // 2c. Tap-to-walk destination indicator ring
+      if (this.moveTarget && !this.paused) {
+        const ringPulse = 8 + Math.sin(this.elapsed * 8) * 2.5;
+        ctx.save();
+        ctx.strokeStyle = this.moveTarget.interactOnArrive ? "#ffe58a" : "#67f5ff";
+        ctx.lineWidth = 2.2;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.ellipse(this.moveTarget.x, this.moveTarget.y + 4, ringPulse * 1.35, ringPulse * 0.65, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // 3. Draw Pointed-Roof Cottages, Chests, NPCs, Pet Companion & Player sorted by Y
