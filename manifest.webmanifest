@@ -1,0 +1,19 @@
+{
+  "name": "Anatomy World — The Veiled Corpus",
+  "short_name": "Anatomy World",
+  "description": "Turn your study questions and Anki decks into an interactive anatomy RPG for phone and laptop.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#091018",
+  "theme_color": "#091018",
+  "icons": [
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
