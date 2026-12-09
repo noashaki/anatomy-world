@@ -87,10 +87,76 @@
       return (WD.MAP_THEMES && WD.MAP_THEMES[themeId]) || WD.MAP_THEMES.forest;
     }
 
+    getRealmThresholds() {
+      const stats = this.getMasteryStats();
+      const total = stats.total || 0;
+      const skyCards = total <= 0 ? 1 : Math.max(1, Math.ceil(total / 3));
+      const oceanCards = total <= 0 ? 2 : Math.max(Math.min(total, skyCards + 1), Math.ceil((total * 2) / 3));
+      return {
+        mastered: stats.mastered,
+        total,
+        seals: this.state && Array.isArray(this.state.seals) ? this.state.seals.length : 0,
+        forest: { cards: 0, seals: 0 },
+        bubblegum: { cards: skyCards, seals: 1 },
+        ocean: { cards: oceanCards, seals: 2 }
+      };
+    }
+
+    getUnlockedRealms() {
+      if (!this.state) return ["forest"];
+      const set = new Set(Array.isArray(this.state.unlockedRealms) ? this.state.unlockedRealms : ["forest"]);
+      set.add("forest");
+      const t = this.getRealmThresholds();
+      if (t.total > 0 && (t.mastered >= t.bubblegum.cards || t.seals >= t.bubblegum.seals)) {
+        set.add("bubblegum");
+      }
+      if (t.total > 0 && (t.mastered >= t.ocean.cards || t.seals >= t.ocean.seals)) {
+        set.add("ocean");
+      }
+      return ["forest", "bubblegum", "ocean"].filter((id) => set.has(id));
+    }
+
+    isRealmUnlocked(themeId) {
+      if (themeId === "forest") return true;
+      return this.getUnlockedRealms().includes(themeId);
+    }
+
+    checkRealmUnlocks() {
+      if (!this.state) return [];
+      const prev = new Set(Array.isArray(this.state.unlockedRealms) ? this.state.unlockedRealms : ["forest"]);
+      prev.add("forest");
+      const next = this.getUnlockedRealms();
+      const newlyUnlocked = next.filter((id) => !prev.has(id));
+      this.state.unlockedRealms = next;
+      if (newlyUnlocked.length > 0) {
+        const WD = window.AnatomyWorld.WorldData;
+        for (const realmId of newlyUnlocked) {
+          const def = WD.MAP_THEMES && WD.MAP_THEMES[realmId];
+          const label = def ? `${def.emoji || "✨"} ${def.name}` : realmId;
+          this.sound.playSealUnlocked();
+          this.triggerScreenShake(6, 0.25);
+          this.spawnSparkles(this.state.player.x, this.state.player.y, realmId === "ocean" ? "#88d8ff" : "#ff9de2", 34);
+          this.addFloatingText(
+            this.state.player.x,
+            this.state.player.y - 54,
+            `✨ ${label.toUpperCase()} UNLOCKED!`,
+            realmId === "ocean" ? "#9ef2ff" : "#ffb8f0"
+          );
+          if (this.cb.onRealmUnlocked) {
+            try {
+              this.cb.onRealmUnlocked(realmId, def);
+            } catch (_) {}
+          }
+        }
+      }
+      return newlyUnlocked;
+    }
+
     setMapTheme(themeId) {
       const WD = window.AnatomyWorld.WorldData;
-      if (!WD.MAP_THEMES || !WD.MAP_THEMES[themeId]) return;
-      if (!this.state) return;
+      if (!WD.MAP_THEMES || !WD.MAP_THEMES[themeId]) return false;
+      if (!this.state) return false;
+      if (!this.isRealmUnlocked(themeId)) return false;
       this.state.mapTheme = themeId;
       this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : themeId);
       const theme = WD.MAP_THEMES[themeId];
@@ -98,8 +164,10 @@
       if (zoneDef) {
         this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, theme.tagline);
       }
+      this.spawnSparkles(this.state.player.x, this.state.player.y, themeId === "ocean" ? "#88d8ff" : themeId === "bubblegum" ? "#ff9de2" : "#9dff7a", 28);
       this.saveProgress();
       this.emitStateUpdate();
+      return true;
     }
 
     ensureStateDefaults(state) {
@@ -178,10 +246,24 @@
         }
       }
 
+      // Sync progressive Realm Unlocks (Forest -> Bubblegum Sky -> Water Ocean)
+      const totalCards = deckIds.length;
+      const skyCards = totalCards <= 0 ? 1 : Math.max(1, Math.ceil(totalCards / 3));
+      const oceanCards = totalCards <= 0 ? 2 : Math.max(Math.min(totalCards, skyCards + 1), Math.ceil((totalCards * 2) / 3));
+      const sealCount = Array.isArray(state.seals) ? state.seals.length : 0;
+      const unlocked = new Set(Array.isArray(state.unlockedRealms) ? state.unlockedRealms : ["forest"]);
+      unlocked.add("forest");
+      if (totalCards > 0 && (masteredNow >= skyCards || sealCount >= 1)) unlocked.add("bubblegum");
+      if (totalCards > 0 && (masteredNow >= oceanCards || sealCount >= 2)) unlocked.add("ocean");
+      state.unlockedRealms = ["forest", "bubblegum", "ocean"].filter((id) => unlocked.has(id));
+      if (!state.unlockedRealms.includes(state.mapTheme)) {
+        state.mapTheme = "forest";
+      }
+
       return state;
     }
 
-    createFreshState(deck, mapTheme = "forest") {
+    createFreshState(deck) {
       const WD = window.AnatomyWorld.WorldData;
       const { assignments, questionMap } = window.AnatomyWorld.NoteAnalyzer.assignDeckToEncounters(
         deck,
@@ -197,7 +279,8 @@
           totalDeckQuestions: deck.questions.length,
           deckIds: deck.questions.map((q) => q.id)
         },
-        mapTheme: WD.MAP_THEMES && WD.MAP_THEMES[mapTheme] ? mapTheme : "forest",
+        mapTheme: "forest",
+        unlockedRealms: ["forest"],
         questionMap,
         npcAssignments: assignments,
         regionPools,
@@ -236,8 +319,8 @@
       };
     }
 
-    startNewGame(deck, mapTheme = "forest") {
-      this.state = this.ensureStateDefaults(this.createFreshState(deck, mapTheme));
+    startNewGame(deck) {
+      this.state = this.ensureStateDefaults(this.createFreshState(deck));
       this.keys = {};
       this.touchDir = { x: 0, y: 0 };
       this.moveTarget = null;
@@ -269,7 +352,6 @@
         this.state = this.ensureStateDefaults(parsed);
         this.keys = {};
         this.touchDir = { x: 0, y: 0 };
-        this.moveTarget = null;
         this.warpCooldown = 0;
         this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
         this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : this.state.mapTheme);
@@ -757,9 +839,11 @@
         }
       }
 
+      const newlyUnlockedRealms = isCorrect ? this.checkRealmUnlocks() : [];
+
       this.saveProgress();
       this.emitStateUpdate();
-      return { coinsEarned, streak: this.state.streak, multiplier, milestoneReached };
+      return { coinsEarned, streak: this.state.streak, multiplier, milestoneReached, newlyUnlockedRealms };
     }
 
     useHint() {
@@ -838,9 +922,10 @@
         this.addFloatingText(npc.x * this.tileSize, npc.y * this.tileSize - 20, "+15 🪙", "#ffe58a");
       }
 
+      const newlyUnlockedRealms = this.checkRealmUnlocks();
       this.saveProgress();
       this.emitStateUpdate();
-      return { victoryNow, sealAwarded };
+      return { victoryNow, sealAwarded, newlyUnlockedRealms };
     }
 
     isSolidTile(zoneDef, col, row) {
