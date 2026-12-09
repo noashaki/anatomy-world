@@ -28,6 +28,15 @@
   const btnClearManual = document.getElementById("btn-clear-manual");
   const btnPlayBuiltin = document.getElementById("btn-play-builtin");
   const btnContinueSave = document.getElementById("btn-continue-save");
+  const headerCountBadge = document.getElementById("header-count-badge");
+  const mobileDeckCount = document.getElementById("mobile-deck-count");
+  const btnHeaderResume = document.getElementById("btn-header-resume");
+  const btnMobileResume = document.getElementById("btn-mobile-resume");
+  const btnMobilePlayMain = document.getElementById("btn-mobile-play-main");
+  const btnMobileTabAdd = document.getElementById("btn-mobile-tab-add");
+  const btnMobileTabDeck = document.getElementById("btn-mobile-tab-deck");
+  const setupPaneAdd = document.getElementById("setup-pane-add");
+  const setupPaneDeck = document.getElementById("setup-pane-deck");
   const selectedMapPill = document.getElementById("selected-map-pill");
   const mapBannerCards = Array.from(document.querySelectorAll(".map-banner-card"));
 
@@ -412,9 +421,33 @@
 
   btnMute.textContent = engine.sound.muted ? "🔇" : "🔊";
 
-  if (engine.hasSavedGame()) {
-    btnContinueSave.hidden = false;
+  function syncResumeButtons() {
+    const canResume = Boolean(engine.state || engine.hasSavedGame());
+    btnContinueSave.hidden = !canResume;
+    if (btnHeaderResume) btnHeaderResume.hidden = !canResume;
+    if (btnMobileResume) btnMobileResume.hidden = !canResume;
   }
+
+  syncResumeButtons();
+
+  // Phone Segmented Tabs on Screen 1 (Add Questions vs World & Deck)
+  function setMobileSetupPane(paneName) {
+    const showDeck = paneName === "deck";
+    if (btnMobileTabAdd) {
+      btnMobileTabAdd.classList.toggle("active", !showDeck);
+      btnMobileTabAdd.setAttribute("aria-selected", !showDeck ? "true" : "false");
+    }
+    if (btnMobileTabDeck) {
+      btnMobileTabDeck.classList.toggle("active", showDeck);
+      btnMobileTabDeck.setAttribute("aria-selected", showDeck ? "true" : "false");
+    }
+    if (setupPaneAdd) setupPaneAdd.classList.toggle("active-mobile-pane", !showDeck);
+    if (setupPaneDeck) setupPaneDeck.classList.toggle("active-mobile-pane", showDeck);
+    if (typeof window.scrollTo === "function") window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  if (btnMobileTabAdd) btnMobileTabAdd.addEventListener("click", () => setMobileSetupPane("add"));
+  if (btnMobileTabDeck) btnMobileTabDeck.addEventListener("click", () => setMobileSetupPane("deck"));
 
   // ================= MANUAL QUESTION BUILDER =================
   function setManualType(qtype) {
@@ -467,13 +500,21 @@
   function renderManualQuestionsList() {
     const count = manualQuestions.length;
     manualCountBadge.textContent = String(count);
+    if (headerCountBadge) headerCountBadge.textContent = String(count);
+    if (mobileDeckCount) mobileDeckCount.textContent = String(count);
     manualEmptyState.hidden = count > 0;
     manualListWrap.hidden = count === 0;
     btnPlayManualOnly.disabled = count === 0;
     btnPlayManualOnly.textContent =
       count > 0
-        ? `✦ Enter World with My Questions (${count}) →`
-        : "✦ Enter World with My Questions →";
+        ? `✦ Start Playing with My Questions (${count}) →`
+        : "✦ Start Playing with My Questions →";
+    if (btnMobilePlayMain) {
+      btnMobilePlayMain.textContent =
+        count > 0
+          ? `✦ Play My Deck (${count}) →`
+          : "✦ Play Built-in Pack (24) →";
+    }
     manualQList.innerHTML = "";
 
     const maxRendered = 120;
@@ -595,19 +636,39 @@
     launchGameWithDeck(deck);
   });
 
-  btnContinueSave.addEventListener("click", () => {
+  function resumeExistingJourney() {
     engine.sound.init();
+    if (engine.state) {
+      setupScreen.hidden = true;
+      gameScreen.hidden = false;
+      engine.setPaused(false);
+      return;
+    }
     if (engine.loadSavedGame()) {
       setupScreen.hidden = true;
       gameScreen.hidden = false;
     }
-  });
+  }
+
+  btnContinueSave.addEventListener("click", resumeExistingJourney);
+  if (btnHeaderResume) btnHeaderResume.addEventListener("click", resumeExistingJourney);
+  if (btnMobileResume) btnMobileResume.addEventListener("click", resumeExistingJourney);
+  if (btnMobilePlayMain) {
+    btnMobilePlayMain.addEventListener("click", () => {
+      if (manualQuestions.length > 0) {
+        launchGameWithDeck(AW.NoteAnalyzer.buildManualDeck(manualQuestions));
+      } else {
+        launchGameWithDeck(AW.NoteAnalyzer.buildBuiltinDeck());
+      }
+    });
+  }
 
   function launchGameWithDeck(deck) {
     engine.sound.init();
     setupScreen.hidden = true;
     gameScreen.hidden = false;
     engine.startNewGame(deck, selectedMapTheme);
+    syncResumeButtons();
   }
 
   // ================= HUD RENDERING =================
@@ -674,7 +735,7 @@
     engine.setPaused(true);
     gameScreen.hidden = true;
     setupScreen.hidden = false;
-    if (engine.hasSavedGame()) btnContinueSave.hidden = false;
+    syncResumeButtons();
   });
 
   // ================= PORTRAIT GENERATOR =================
@@ -1914,7 +1975,7 @@
     victoryModal.hidden = true;
     gameScreen.hidden = true;
     setupScreen.hidden = false;
-    if (engine.hasSavedGame()) btnContinueSave.hidden = false;
+    syncResumeButtons();
   });
 
   // ================= IMAGE ZOOM LIGHTBOX =================
@@ -2060,13 +2121,24 @@
     if (document.hidden) clearMovementInputs();
   });
 
-  // Clicking on the canvas near an NPC triggers interact
-  canvas.addEventListener("click", () => {
-    if (!engine.paused && !gameScreen.hidden) {
-      engine.sound.init();
-      engine.interact();
-    }
+  // Tapping or clicking anywhere on the map walks there smoothly (or interacts with tapped NPCs/chests/doors!)
+  canvas.addEventListener("pointerdown", (e) => {
+    if (engine.paused || gameScreen.hidden) return;
+    if (e.button !== undefined && e.button !== 0) return;
+    engine.sound.init();
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    engine.handleCanvasTap(cx, cy);
   });
+
+  // Register lightweight PWA service worker so users can install Anatomy World on Phone & Laptop
+  if (typeof navigator !== "undefined" && "serviceWorker" in navigator && window.location && /^https?:/.test(window.location.protocol)) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
 
   // Touch D-Pad
   const dirVectors = {
