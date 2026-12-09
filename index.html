@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261209d" />
+  <link rel="stylesheet" href="css/styles.css?v=20261209e" />
 </head>
 <body>
   <!-- ================= SCREEN 1: QUESTIONS & DECK SETUP ================= -->
@@ -22,7 +22,7 @@
         <img src="assets/icon.svg" alt="" class="app-brand-icon" width="34" height="34" />
         <div>
           <h1 class="app-brand-title">Anatomy World</h1>
-          <p class="app-brand-sub">Screen 1 • Add Questions &amp; Pick World</p>
+          <p class="app-brand-sub">Screen 1 • Add Questions &amp; Unlock Realms</p>
         </div>
       </div>
       <div class="app-topbar-actions">
@@ -210,14 +210,17 @@
 
         <!-- Right column: Map Picker, Your Question Deck & Start Game -->
         <div id="setup-pane-deck" class="panel setup-pane">
-          <div class="panel-head">
-            <h2>2. Choose Your World</h2>
-            <span id="selected-map-pill" class="pill pill-emerald">Forest</span>
+          <div class="panel-head" style="margin-bottom:8px">
+            <h2>2. World Realms</h2>
+            <span id="selected-map-pill" class="pill pill-emerald">1 / 3 Unlocked</span>
           </div>
+          <p class="muted" style="font-size:0.8rem; margin:0 0 10px">
+            Begin in <strong>🌲 Forest</strong>, then master your study cards &amp; claim Seals to unlock <strong>☁️ Bubblegum Sky</strong> and <strong>🌊 Water Ocean</strong>!
+          </p>
 
-          <div id="map-picker-list" class="map-picker-list" role="radiogroup" aria-label="Choose World Map">
-            <!-- Map 1: Forest -->
-            <button type="button" class="map-banner-card active" data-theme="forest" role="radio" aria-checked="true">
+          <div id="map-picker-list" class="map-picker-list" role="list" aria-label="World Realms Progression">
+            <!-- Realm 1: Forest (Starting Realm) -->
+            <button type="button" class="map-banner-card active" data-theme="forest">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#c8ff6e" />
                 <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd8df" />
@@ -239,13 +242,13 @@
                 <circle cx="242" cy="66" r="12" fill="rgba(20,192,104,0.48)" />
               </svg>
               <div class="map-banner-overlay">
-                <span class="map-banner-title">🌲 Forest</span>
-                <span class="map-banner-check">✓ Selected</span>
+                <span class="map-banner-title">1. 🌲 Forest</span>
+                <span class="map-banner-check">✓ Starting Realm</span>
               </div>
             </button>
 
-            <!-- Map 2: Bubblegum Sky -->
-            <button type="button" class="map-banner-card" data-theme="bubblegum" role="radio" aria-checked="false">
+            <!-- Realm 2: Bubblegum Sky (Unlocks at 33% Mastery or 1 Seal) -->
+            <button type="button" class="map-banner-card locked" data-theme="bubblegum">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#eca8f9" />
                 <ellipse cx="52" cy="62" rx="54" ry="26" fill="rgba(255,102,204,0.48)" />
@@ -261,13 +264,13 @@
                 <polygon points="286,4 314,41 258,41" fill="#9c6dff" />
               </svg>
               <div class="map-banner-overlay">
-                <span class="map-banner-title">☁️ Bubblegum Sky</span>
-                <span class="map-banner-check">Select</span>
+                <span class="map-banner-title">2. ☁️ Bubblegum Sky</span>
+                <span class="map-banner-check">🔒 33% or 1 Seal</span>
               </div>
             </button>
 
-            <!-- Map 3: Water Ocean -->
-            <button type="button" class="map-banner-card" data-theme="ocean" role="radio" aria-checked="false">
+            <!-- Realm 3: Water Ocean (Unlocks at 66% Mastery or 2 Seals) -->
+            <button type="button" class="map-banner-card locked" data-theme="ocean">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#5175ff" />
                 <circle cx="38" cy="42" r="22" fill="rgba(210,224,240,0.55)" />
@@ -290,11 +293,12 @@
                 <polygon points="253,10 282,48 224,48" fill="#e49ef7" />
               </svg>
               <div class="map-banner-overlay">
-                <span class="map-banner-title">🌊 Water Ocean</span>
-                <span class="map-banner-check">Select</span>
+                <span class="map-banner-title">3. 🌊 Water Ocean</span>
+                <span class="map-banner-check">🔒 66% or 2 Seals</span>
               </div>
             </button>
           </div>
+          <p id="realm-lock-hint" class="realm-lock-hint" hidden></p>
 
           <div class="panel-head" style="margin-top:14px; margin-bottom:10px">
             <h2>3. Your Study Deck</h2>
@@ -390,10 +394,10 @@
         </div>
 
         <div class="hud-group hud-actions-right">
-          <select id="hud-theme-select" class="hud-theme-select" title="Switch World Map Theme" aria-label="Switch World Map Theme">
+          <select id="hud-theme-select" class="hud-theme-select" title="Switch Unlocked Realm" aria-label="Switch Unlocked Realm">
             <option value="forest">🌲 Forest</option>
-            <option value="bubblegum">☁️ Sky</option>
-            <option value="ocean">🌊 Ocean</option>
+            <option value="bubblegum" disabled>🔒 Sky (33%)</option>
+            <option value="ocean" disabled>🔒 Ocean (66%)</option>
           </select>
           <button id="btn-open-shop" type="button" class="hud-btn" title="Open Pip's Cosmetic &amp; Pet Shop (B)">🛍 <span class="btn-label">Shop</span></button>
           <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 <span class="btn-label">Codex</span></button>
@@ -577,6 +581,21 @@
     </div>
   </div>
 
+  <!-- ================= REALM UNLOCKED CELEBRATION MODAL ================= -->
+  <div id="realm-unlock-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="realm-unlock-title">
+    <div class="victory-card realm-unlock-card">
+      <div class="crest-badge" aria-hidden="true">✨</div>
+      <p class="eyebrow">NEW REALM UNLOCKED</p>
+      <h2 id="realm-unlock-title">☁️ Bubblegum Sky</h2>
+      <div id="realm-unlock-preview" class="realm-unlock-preview"></div>
+      <p id="realm-unlock-desc" class="subtitle"></p>
+      <div class="victory-actions" style="margin-top:16px">
+        <button id="btn-realm-travel" type="button" class="btn-primary">✨ Travel There Now</button>
+        <button id="btn-realm-stay" type="button" class="btn-secondary">Stay Here for Now</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= PIP'S COSMETIC, PET & TROPHY SHOP MODAL ================= -->
   <div id="shop-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Merchant Pip's Boutique">
     <div class="codex-card shop-card">
@@ -615,12 +634,12 @@
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261209d"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261209d"></script>
-  <script defer src="js/ankiImporter.js?v=20261209d"></script>
-  <script defer src="js/worldData.js?v=20261209d"></script>
-  <script defer src="js/audio.js?v=20261209d"></script>
-  <script defer src="js/engine.js?v=20261209d"></script>
-  <script defer src="js/main.js?v=20261209d"></script>
+  <script defer src="js/fallbackBank.js?v=20261209e"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261209e"></script>
+  <script defer src="js/ankiImporter.js?v=20261209e"></script>
+  <script defer src="js/worldData.js?v=20261209e"></script>
+  <script defer src="js/audio.js?v=20261209e"></script>
+  <script defer src="js/engine.js?v=20261209e"></script>
+  <script defer src="js/main.js?v=20261209e"></script>
 </body>
 </html>
