@@ -39,6 +39,7 @@
   const setupPaneDeck = document.getElementById("setup-pane-deck");
   const selectedMapPill = document.getElementById("selected-map-pill");
   const mapBannerCards = Array.from(document.querySelectorAll(".map-banner-card"));
+  const realmLockHint = document.getElementById("realm-lock-hint");
 
   // DOM Elements — Source Tabs & Anki Importer
   const btnTabManual = document.getElementById("btn-tab-manual");
@@ -137,6 +138,13 @@
   const btnVictoryContinue = document.getElementById("btn-victory-continue");
   const btnVictoryNewNotes = document.getElementById("btn-victory-new-notes");
 
+  const realmUnlockModal = document.getElementById("realm-unlock-modal");
+  const realmUnlockTitle = document.getElementById("realm-unlock-title");
+  const realmUnlockPreview = document.getElementById("realm-unlock-preview");
+  const realmUnlockDesc = document.getElementById("realm-unlock-desc");
+  const btnRealmTravel = document.getElementById("btn-realm-travel");
+  const btnRealmStay = document.getElementById("btn-realm-stay");
+
   // DOM Elements — Shop Modal
   const shopModal = document.getElementById("shop-modal");
   const shopCoinsPill = document.getElementById("shop-coins-pill");
@@ -154,9 +162,7 @@
 
   // State
   const CUSTOM_Q_STORAGE_KEY = "anatomy_world_custom_questions_v1";
-  const MAP_THEME_STORAGE_KEY = "anatomy_world_map_theme_v1";
   let manualQuestions = loadManualQuestionsFromStorage();
-  let selectedMapTheme = loadMapThemeFromStorage();
   let manualQuestionType = "flashcard";
   let pendingManualImage = null;
   let activeEncounter = null;
@@ -164,48 +170,138 @@
   let questionRenderSeq = 0;
   let lightningTimerId = null;
   let activeShopCategory = "cloaks";
+  let pendingRealmUnlocks = [];
+  let activeUnlockRealmId = null;
 
-  function loadMapThemeFromStorage() {
-    try {
-      const saved = localStorage.getItem(MAP_THEME_STORAGE_KEY);
-      if (saved && AW.WorldData && AW.WorldData.MAP_THEMES && AW.WorldData.MAP_THEMES[saved]) {
-        return saved;
-      }
-    } catch (_) {}
-    return "forest";
-  }
+  function syncRealmUi() {
+    const hasEngine = typeof engine !== "undefined" && engine && engine.state;
+    const unlocked = hasEngine ? engine.getUnlockedRealms() : ["forest"];
+    const thresholds = hasEngine ? engine.getRealmThresholds() : null;
+    const activeRealm = hasEngine ? engine.state.mapTheme || "forest" : "forest";
 
-  function setSelectedMapTheme(themeId) {
-    if (!AW.WorldData.MAP_THEMES[themeId]) return;
-    selectedMapTheme = themeId;
-    try {
-      localStorage.setItem(MAP_THEME_STORAGE_KEY, themeId);
-    } catch (_) {}
-    const themeDef = AW.WorldData.MAP_THEMES[themeId];
-    selectedMapPill.textContent = themeDef.name;
+    selectedMapPill.textContent = `${unlocked.length} / 3 Unlocked`;
+
     mapBannerCards.forEach((card) => {
-      const isSelected = card.dataset.theme === themeId;
-      card.classList.toggle("active", isSelected);
-      card.setAttribute("aria-checked", isSelected ? "true" : "false");
+      const themeId = card.dataset.theme;
+      const isUnlocked = unlocked.includes(themeId);
+      const isActive = activeRealm === themeId;
+      card.classList.toggle("locked", !isUnlocked);
+      card.classList.toggle("active", isActive);
       const badge = card.querySelector(".map-banner-check");
-      if (badge) badge.textContent = isSelected ? "✓ Selected" : "Select";
+      if (badge) {
+        if (isActive) {
+          badge.textContent = hasEngine ? "✓ Active Realm" : "✓ Starting Realm";
+        } else if (isUnlocked) {
+          badge.textContent = "✓ Unlocked";
+        } else if (thresholds && thresholds[themeId]) {
+          const req = thresholds[themeId];
+          badge.textContent = `🔒 ${thresholds.mastered}/${req.cards} cards or ${req.seals} Seal${req.seals > 1 ? "s" : ""}`;
+        } else {
+          badge.textContent = themeId === "bubblegum" ? "🔒 33% or 1 Seal" : "🔒 66% or 2 Seals";
+        }
+      }
     });
-    hudThemeSelect.value = themeId;
+
+    // Update HUD dropdown options so locked realms show their unlock requirement and cannot be selected early
+    Array.from(hudThemeSelect.options).forEach((opt) => {
+      const id = opt.value;
+      const isUnlocked = unlocked.includes(id);
+      opt.disabled = !isUnlocked;
+      if (id === "forest") {
+        opt.textContent = "🌲 Forest";
+      } else if (id === "bubblegum") {
+        opt.textContent = isUnlocked
+          ? "☁️ Sky"
+          : `🔒 Sky (${thresholds ? `${thresholds.mastered}/${thresholds.bubblegum.cards}` : "33%"})`;
+      } else if (id === "ocean") {
+        opt.textContent = isUnlocked
+          ? "🌊 Ocean"
+          : `🔒 Ocean (${thresholds ? `${thresholds.mastered}/${thresholds.ocean.cards}` : "66%"})`;
+      }
+    });
+    hudThemeSelect.value = unlocked.includes(activeRealm) ? activeRealm : "forest";
   }
 
   mapBannerCards.forEach((card) => {
-    card.addEventListener("click", () => setSelectedMapTheme(card.dataset.theme));
+    card.addEventListener("click", () => {
+      const themeId = card.dataset.theme;
+      const hasEngine = typeof engine !== "undefined" && engine && engine.state;
+      const unlocked = hasEngine ? engine.getUnlockedRealms() : ["forest"];
+      if (!unlocked.includes(themeId)) {
+        const def = AW.WorldData.MAP_THEMES[themeId];
+        const thresholds = hasEngine ? engine.getRealmThresholds() : null;
+        const req = thresholds && thresholds[themeId];
+        const remaining = req ? Math.max(0, req.cards - thresholds.mastered) : null;
+        if (realmLockHint) {
+          realmLockHint.hidden = false;
+          realmLockHint.textContent =
+            remaining !== null && remaining > 0
+              ? `🔒 ${def.emoji} ${def.name} is locked — master ${remaining} more card${remaining === 1 ? "" : "s"} (or claim ${req.seals} Seal${req.seals > 1 ? "s" : ""}) in your journey to unlock it!`
+              : `🔒 ${def.emoji} ${def.name} unlocks as you play! Start in 🌲 Forest and ${def.unlockSummary.toLowerCase()}.`;
+        }
+        return;
+      }
+      if (realmLockHint) realmLockHint.hidden = true;
+      if (hasEngine) {
+        engine.setMapTheme(themeId);
+        syncRealmUi();
+      }
+    });
   });
-  setSelectedMapTheme(selectedMapTheme);
 
   hudThemeSelect.addEventListener("change", () => {
     const nextTheme = hudThemeSelect.value;
-    setSelectedMapTheme(nextTheme);
-    if (engine.state) {
+    if (engine.state && engine.isRealmUnlocked(nextTheme)) {
       engine.setMapTheme(nextTheme);
     }
+    syncRealmUi();
     hudThemeSelect.blur();
   });
+
+  function queueRealmUnlock(realmId) {
+    if (!realmId || realmId === "forest") return;
+    if (!pendingRealmUnlocks.includes(realmId)) {
+      pendingRealmUnlocks.push(realmId);
+    }
+    if (encounterModal.hidden && victoryModal.hidden && realmUnlockModal.hidden) {
+      openNextRealmUnlockModal();
+    }
+  }
+
+  function openNextRealmUnlockModal() {
+    if (pendingRealmUnlocks.length === 0) return false;
+    const realmId = pendingRealmUnlocks.shift();
+    const def = AW.WorldData.MAP_THEMES && AW.WorldData.MAP_THEMES[realmId];
+    if (!def) return false;
+    activeUnlockRealmId = realmId;
+    engine.setPaused(true);
+    realmUnlockTitle.textContent = `${def.emoji || "✨"} ${def.name}`;
+    realmUnlockDesc.textContent = `${def.tagline}. You can now switch freely between your unlocked realms anytime from the top bar or World Map!`;
+    btnRealmTravel.textContent = `✨ Travel to ${def.name} Now`;
+
+    // Clone the matching SVG artwork banner from Screen 1 into the celebration card
+    const sourceCard = mapBannerCards.find((c) => c.dataset.theme === realmId);
+    const sourceSvg = sourceCard ? sourceCard.querySelector("svg") : null;
+    realmUnlockPreview.innerHTML = sourceSvg ? sourceSvg.outerHTML : "";
+    realmUnlockModal.hidden = false;
+    return true;
+  }
+
+  function closeRealmUnlockModal(travelNow) {
+    const targetRealm = activeUnlockRealmId;
+    activeUnlockRealmId = null;
+    realmUnlockModal.hidden = true;
+    if (travelNow && targetRealm && engine.state) {
+      engine.setMapTheme(targetRealm);
+    }
+    syncRealmUi();
+    if (!openNextRealmUnlockModal()) {
+      engine.setPaused(false);
+    }
+  }
+
+  btnRealmTravel.addEventListener("click", () => closeRealmUnlockModal(true));
+  btnRealmStay.addEventListener("click", () => closeRealmUnlockModal(false));
 
   function loadManualQuestionsFromStorage() {
     try {
@@ -416,8 +512,11 @@
     onStateChange: renderHud,
     onNpcInteract: openNpcEncounter,
     onChestInteract: openChestEncounter,
-    onSignRead: openSignModal
+    onSignRead: openSignModal,
+    onRealmUnlocked: queueRealmUnlock
   });
+
+  syncRealmUi();
 
   btnMute.textContent = engine.sound.muted ? "🔇" : "🔊";
 
@@ -665,9 +764,12 @@
 
   function launchGameWithDeck(deck) {
     engine.sound.init();
+    pendingRealmUnlocks = [];
+    if (realmLockHint) realmLockHint.hidden = true;
     setupScreen.hidden = true;
     gameScreen.hidden = false;
-    engine.startNewGame(deck, selectedMapTheme);
+    engine.startNewGame(deck);
+    syncRealmUi();
     syncResumeButtons();
   }
 
@@ -702,9 +804,7 @@
     } else {
       hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
     }
-    if (state.mapTheme && hudThemeSelect.value !== state.mapTheme) {
-      setSelectedMapTheme(state.mapTheme);
-    }
+    syncRealmUi();
 
     // Mastery
     const stats = engine.getMasteryStats();
@@ -735,6 +835,8 @@
     engine.setPaused(true);
     gameScreen.hidden = true;
     setupScreen.hidden = false;
+    if (realmLockHint) realmLockHint.hidden = true;
+    syncRealmUi();
     syncResumeButtons();
   });
 
@@ -1518,8 +1620,12 @@
     qFeedbackBox.className = `feedback-box ${isMastered ? "correct" : "wrong"}`;
     const coinTag = isMastered && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
     const milestoneTag = res.milestoneReached ? ` • 🎉 ${res.milestoneReached} Mastered (+35 🪙 +1 ✨)!` : "";
+    const realmUnlockTag =
+      res.newlyUnlockedRealms && res.newlyUnlockedRealms.length
+        ? ` • ✨ ${res.newlyUnlockedRealms.map((id) => `${AW.WorldData.MAP_THEMES[id].emoji} ${AW.WorldData.MAP_THEMES[id].name}`).join(" & ")} Unlocked!`
+        : "";
     qFeedbackTitle.textContent = isMastered
-      ? `✦ Rated ${rating}/10 — Mastered!${coinTag}${milestoneTag}`
+      ? `✦ Rated ${rating}/10 — Mastered!${coinTag}${milestoneTag}${realmUnlockTag}`
       : `↺ Rated ${rating}/10 — Added to Archivist Mael's review ledger.`;
     qFeedbackExplanation.textContent = isMastered
       ? "Strong recall! This flashcard counts toward completing your current quest or trial."
@@ -1564,8 +1670,12 @@
     qFeedbackBox.className = `feedback-box ${isCorrect ? "correct" : "wrong"}`;
     const coinTag = isCorrect && res.coinsEarned ? ` (+${res.coinsEarned} 🪙${res.multiplier > 1 ? ` • 🔥 ${res.streak} Streak!` : ""})` : "";
     const milestoneTag = res.milestoneReached ? ` • 🎉 ${res.milestoneReached} Mastered (+35 🪙 +1 ✨)!` : "";
+    const realmUnlockTag =
+      res.newlyUnlockedRealms && res.newlyUnlockedRealms.length
+        ? ` • ✨ ${res.newlyUnlockedRealms.map((id) => `${AW.WorldData.MAP_THEMES[id].emoji} ${AW.WorldData.MAP_THEMES[id].name}`).join(" & ")} Unlocked!`
+        : "";
     qFeedbackTitle.textContent = isCorrect
-      ? `✦ Correct!${coinTag}${milestoneTag}`
+      ? `✦ Correct!${coinTag}${milestoneTag}${realmUnlockTag}`
       : "✕ Not quite — saved to Archivist Mael's review ledger.";
     qFeedbackExplanation.textContent = q.explanation;
 
@@ -1712,6 +1822,10 @@
     clearLightningTimer();
     encounterModal.hidden = true;
     activeEncounter = null;
+    if (victoryModal.hidden && pendingRealmUnlocks.length > 0) {
+      openNextRealmUnlockModal();
+      return;
+    }
     engine.setPaused(false);
   }
 
@@ -1930,10 +2044,40 @@
       })
       .join("");
 
+    const unlockedRealms = engine.getUnlockedRealms();
+    const thresholds = engine.getRealmThresholds();
+    const realmCardsHtml = (AW.WorldData.REALM_ORDER || ["forest", "bubblegum", "ocean"])
+      .map((rId, idx) => {
+        const def = AW.WorldData.MAP_THEMES[rId];
+        const isUnlocked = unlockedRealms.includes(rId);
+        const isActive = (state.mapTheme || "forest") === rId;
+        const req = thresholds[rId];
+        const statusHtml = isActive
+          ? `<span class="pill pill-gold">✓ Active</span>`
+          : isUnlocked
+          ? `<button type="button" class="btn-secondary map-realm-switch-btn" data-switch-realm="${rId}" style="padding:5px 10px; font-size:0.76rem; width:100%">✨ Enter Realm</button>`
+          : `<span class="muted">🔒 ${thresholds.mastered}/${req.cards} cards or ${req.seals} Seal${req.seals > 1 ? "s" : ""}</span>`;
+        return `<div class="map-realm-card ${isActive ? "active" : ""} ${!isUnlocked ? "locked" : ""}">
+          <strong>${idx + 1}. ${def.emoji} ${escapeHtml(def.name)}</strong>
+          ${statusHtml}
+        </div>`;
+      })
+      .join("");
+
     tabMap.innerHTML = `
-      <p class="muted" style="margin-top:0">Walk along the North, East, West, or South Starlight paths—or click <strong>✨ Fast Travel</strong> on any visited realm to teleport instantly!</p>
+      <div class="map-realms-strip">${realmCardsHtml}</div>
+      <p class="muted" style="margin-top:0">Walk along the North, East, West, or South Starlight paths—or click <strong>✨ Fast Travel</strong> on any visited village to teleport instantly!</p>
       <div class="world-map-grid">${html}</div>
     `;
+
+    tabMap.querySelectorAll(".map-realm-switch-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const nextRealm = btn.dataset.switchRealm;
+        closeCodexModal();
+        engine.setMapTheme(nextRealm);
+        syncRealmUi();
+      });
+    });
 
     tabMap.querySelectorAll(".map-fast-travel-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2079,6 +2223,15 @@
       const inCodexInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
       if (e.code === "Escape" || (!inCodexInput && (e.code === "KeyC" || e.code === "KeyM"))) {
         closeCodexModal();
+      }
+      return;
+    }
+
+    if (!realmUnlockModal.hidden) {
+      if (e.code === "Escape") {
+        closeRealmUnlockModal(false);
+      } else if (e.code === "Enter") {
+        closeRealmUnlockModal(true);
       }
       return;
     }
