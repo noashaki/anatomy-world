@@ -2,154 +2,176 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#091018" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Anatomy World" />
   <title>Anatomy World — The Veiled Corpus</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261209c" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="apple-touch-icon" href="assets/icon.svg" />
+  <link rel="stylesheet" href="css/styles.css?v=20261209d" />
 </head>
 <body>
-  <!-- ================= START SCREEN: ARCHIVIST'S DESK ================= -->
-  <section id="setup-screen" class="setup-screen" aria-label="Study Notes Setup">
-    <div class="setup-shell">
-      <header class="setup-header">
-        <div class="crest-badge" aria-hidden="true">✦</div>
-        <p class="eyebrow">ANATOMY WORLD</p>
-        <h1>The Veiled Corpus</h1>
-        <p class="subtitle">
-          A mysterious adventure across mist-shrouded villages and ancient shrines.
-          Create your own Flashcard and Multiple Choice questions, import your Anki decks (.colpkg / .apkg / .txt), or explore with the Built-in Anatomy Codex.
-        </p>
-      </header>
+  <!-- ================= SCREEN 1: QUESTIONS & DECK SETUP ================= -->
+  <section id="setup-screen" class="setup-screen" aria-label="Screen 1: Study Questions Setup">
+    <!-- Native-feel App Top Bar -->
+    <header class="app-topbar">
+      <div class="app-brand">
+        <img src="assets/icon.svg" alt="" class="app-brand-icon" width="34" height="34" />
+        <div>
+          <h1 class="app-brand-title">Anatomy World</h1>
+          <p class="app-brand-sub">Screen 1 • Add Questions &amp; Pick World</p>
+        </div>
+      </div>
+      <div class="app-topbar-actions">
+        <span id="setup-deck-pill" class="pill pill-gold"><span id="header-count-badge">0</span> Cards</span>
+        <button id="btn-header-resume" type="button" class="btn-continue app-resume-pill" hidden>↻ Resume</button>
+      </div>
+    </header>
 
+    <!-- Phone Segmented Screen Navigation (hidden on wide laptop where both columns show side-by-side) -->
+    <nav class="mobile-setup-tabs" role="tablist" aria-label="Setup Sections">
+      <button id="btn-mobile-tab-add" type="button" class="mobile-seg-btn active" data-mobile-pane="add" role="tab" aria-selected="true">
+        ✏️ Add Questions
+      </button>
+      <button id="btn-mobile-tab-deck" type="button" class="mobile-seg-btn" data-mobile-pane="deck" role="tab" aria-selected="false">
+        🗺 World &amp; Deck (<span id="mobile-deck-count">0</span>)
+      </button>
+    </nav>
+
+    <div class="setup-shell">
       <div class="setup-grid">
         <!-- Left column: Manual Question Builder + Anki Importer -->
-        <div class="panel">
+        <div id="setup-pane-add" class="panel setup-pane active-mobile-pane">
           <div class="panel-head">
             <h2>1. Add Study Questions</h2>
             <div class="mode-tabs" role="tablist" aria-label="Question Source">
               <button id="btn-tab-manual" type="button" class="mode-tab active" data-source-tab="manual" role="tab" aria-selected="true">
-                ✏️ Type Manually
+                ✏️ Type
               </button>
               <button id="btn-tab-anki" type="button" class="mode-tab" data-source-tab="anki" role="tab" aria-selected="false">
-                📦 Upload Anki
+                📦 Anki
               </button>
             </div>
           </div>
 
           <!-- Pane A: Manual Question Builder (Flashcard + Multiple Choice) -->
           <div id="manual-builder-pane">
-          <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
-            Type your own <strong>Flashcard (Reveal &amp; Rate 1–10)</strong> or <strong>Multiple Choice</strong> questions—mix both freely with imported Anki cards.
-          </p>
+            <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
+              Add <strong>Flashcards (Reveal &amp; Rate 1–10)</strong> or <strong>Multiple Choice</strong> questions—mix freely with Anki imports.
+            </p>
 
-          <div class="manual-type-row">
-            <button id="btn-type-flashcard" type="button" class="type-chip active" data-qtype="flashcard">
-              🃏 Flashcard (Reveal &amp; Rate 1–10)
-            </button>
-            <button id="btn-type-mcq" type="button" class="type-chip" data-qtype="mcq">
-              ☑️ Multiple Choice
-            </button>
-          </div>
+            <div class="manual-type-row">
+              <button id="btn-type-flashcard" type="button" class="type-chip active" data-qtype="flashcard">
+                🃏 Flashcard (1–10)
+              </button>
+              <button id="btn-type-mcq" type="button" class="type-chip" data-qtype="mcq">
+                ☑️ Multiple Choice
+              </button>
+            </div>
 
-          <div class="manual-row-2">
+            <div class="manual-row-2">
+              <div class="field-group" style="margin-bottom:8px">
+                <label for="manual-topic" class="field-label">Topic / Title <span class="muted">(optional)</span></label>
+                <input id="manual-topic" type="text" class="text-input" placeholder="e.g., Brachial Plexus" />
+              </div>
+              <div class="field-group" style="margin-bottom:8px">
+                <label for="manual-system" class="field-label">Body System / Region</label>
+                <select id="manual-system" class="select-input">
+                  <option value="general">General Anatomy (Balanced)</option>
+                  <option value="skeletal">Skeletal System (Osseon Ridge)</option>
+                  <option value="muscular">Muscular System (Osseon Ridge)</option>
+                  <option value="circulatory">Circulatory System (Cardia Harbor)</option>
+                  <option value="respiratory">Respiratory System (Cardia Harbor)</option>
+                  <option value="nervous">Nervous System &amp; Mind (Synapse Hollow)</option>
+                </select>
+              </div>
+            </div>
+
             <div class="field-group" style="margin-bottom:8px">
-              <label for="manual-topic" class="field-label">Topic / Title <span class="muted">(optional)</span></label>
-              <input id="manual-topic" type="text" class="text-input" placeholder="e.g., Brachial Plexus" />
+              <label for="manual-prompt" class="field-label">Question Prompt</label>
+              <textarea
+                id="manual-prompt"
+                class="notes-textarea"
+                style="min-height:74px"
+                rows="3"
+                placeholder="Type the question the character will ask you..."
+              ></textarea>
             </div>
-            <div class="field-group" style="margin-bottom:8px">
-              <label for="manual-system" class="field-label">Body System / Region</label>
-              <select id="manual-system" class="select-input">
-                <option value="general">General Anatomy (Crossroads Haven)</option>
-                <option value="skeletal">Skeletal System (Osseon Ridge)</option>
-                <option value="muscular">Muscular System (Osseon Ridge)</option>
-                <option value="circulatory">Circulatory System (Cardia Harbor)</option>
-                <option value="respiratory">Respiratory System (Cardia Harbor)</option>
-                <option value="nervous">Nervous System &amp; Mind (Synapse Hollow)</option>
-              </select>
+
+            <!-- Flashcard Answer Field -->
+            <div id="manual-flashcard-fields" class="field-group" style="margin-bottom:8px">
+              <label for="manual-answer" class="field-label">Answer to Reveal</label>
+              <textarea
+                id="manual-answer"
+                class="notes-textarea"
+                style="min-height:82px"
+                rows="3"
+                placeholder="Type the full answer that will appear when you click Reveal Answer..."
+              ></textarea>
             </div>
-          </div>
 
-          <div class="field-group" style="margin-bottom:8px">
-            <label for="manual-prompt" class="field-label">Question Prompt</label>
-            <textarea
-              id="manual-prompt"
-              class="notes-textarea"
-              style="min-height:74px"
-              rows="3"
-              placeholder="Type the question the character will ask you..."
-            ></textarea>
-          </div>
-
-          <!-- Flashcard Answer Field -->
-          <div id="manual-flashcard-fields" class="field-group" style="margin-bottom:8px">
-            <label for="manual-answer" class="field-label">Answer to Reveal</label>
-            <textarea
-              id="manual-answer"
-              class="notes-textarea"
-              style="min-height:82px"
-              rows="3"
-              placeholder="Type the full answer that will appear when you click Reveal Answer..."
-            ></textarea>
-          </div>
-
-          <!-- Multiple Choice Fields -->
-          <div id="manual-mcq-fields" hidden>
-            <label class="field-label">Answer Choices <span class="muted">(select the radio button for the correct answer)</span></label>
-            <div class="mcq-builder-grid">
-              <div class="mcq-input-row">
-                <input type="radio" name="manual-correct" value="0" checked aria-label="Mark option 1 correct" />
-                <input id="manual-opt-0" type="text" class="text-input" placeholder="Option 1" />
+            <!-- Multiple Choice Fields -->
+            <div id="manual-mcq-fields" hidden>
+              <label class="field-label">Answer Choices <span class="muted">(select the correct radio button)</span></label>
+              <div class="mcq-builder-grid">
+                <div class="mcq-input-row">
+                  <input type="radio" name="manual-correct" value="0" checked aria-label="Mark option 1 correct" />
+                  <input id="manual-opt-0" type="text" class="text-input" placeholder="Option 1" />
+                </div>
+                <div class="mcq-input-row">
+                  <input type="radio" name="manual-correct" value="1" aria-label="Mark option 2 correct" />
+                  <input id="manual-opt-1" type="text" class="text-input" placeholder="Option 2" />
+                </div>
+                <div class="mcq-input-row">
+                  <input type="radio" name="manual-correct" value="2" aria-label="Mark option 3 correct" />
+                  <input id="manual-opt-2" type="text" class="text-input" placeholder="Option 3" />
+                </div>
+                <div class="mcq-input-row">
+                  <input type="radio" name="manual-correct" value="3" aria-label="Mark option 4 correct" />
+                  <input id="manual-opt-3" type="text" class="text-input" placeholder="Option 4" />
+                </div>
               </div>
-              <div class="mcq-input-row">
-                <input type="radio" name="manual-correct" value="1" aria-label="Mark option 2 correct" />
-                <input id="manual-opt-1" type="text" class="text-input" placeholder="Option 2" />
-              </div>
-              <div class="mcq-input-row">
-                <input type="radio" name="manual-correct" value="2" aria-label="Mark option 3 correct" />
-                <input id="manual-opt-2" type="text" class="text-input" placeholder="Option 3" />
-              </div>
-              <div class="mcq-input-row">
-                <input type="radio" name="manual-correct" value="3" aria-label="Mark option 4 correct" />
-                <input id="manual-opt-3" type="text" class="text-input" placeholder="Option 4" />
+              <div class="field-group" style="margin:8px 0">
+                <label for="manual-explanation" class="field-label">Explanation <span class="muted">(optional)</span></label>
+                <input id="manual-explanation" type="text" class="text-input" placeholder="Brief explanation shown after answering..." />
               </div>
             </div>
-            <div class="field-group" style="margin:8px 0">
-              <label for="manual-explanation" class="field-label">Explanation <span class="muted">(optional, shown after answering)</span></label>
-              <input id="manual-explanation" type="text" class="text-input" placeholder="Brief explanation of why this answer is right..." />
-            </div>
-          </div>
 
-          <div class="manual-row-2" style="align-items:end">
-            <div class="field-group" style="margin-bottom:8px">
-              <label for="manual-hint" class="field-label">Lantern Hint <span class="muted">(optional)</span></label>
-              <input id="manual-hint" type="text" class="text-input" placeholder="Subtle clue if you get stuck..." />
-            </div>
-            <div class="field-group" style="margin-bottom:8px">
-              <label class="field-label">Diagram <span class="muted">(optional or ⌘V/Ctrl+V)</span></label>
-              <div class="manual-img-picker">
-                <button id="btn-manual-img" type="button" class="btn-ghost-sm">🖼 Attach Image</button>
-                <input id="manual-img-input" type="file" accept="image/*" hidden />
-                <span id="manual-img-name" class="muted" style="font-size:0.76rem">None</span>
+            <div class="manual-row-2" style="align-items:end">
+              <div class="field-group" style="margin-bottom:8px">
+                <label for="manual-hint" class="field-label">Lantern Hint <span class="muted">(optional)</span></label>
+                <input id="manual-hint" type="text" class="text-input" placeholder="Subtle clue if you get stuck..." />
+              </div>
+              <div class="field-group" style="margin-bottom:8px">
+                <label class="field-label">Diagram <span class="muted">(optional or paste)</span></label>
+                <div class="manual-img-picker">
+                  <button id="btn-manual-img" type="button" class="btn-ghost-sm">🖼 Attach Image</button>
+                  <input id="manual-img-input" type="file" accept="image/*" hidden />
+                  <span id="manual-img-name" class="muted" style="font-size:0.76rem">None</span>
+                </div>
               </div>
             </div>
-          </div>
 
-          <div class="manual-actions-row">
-            <button id="btn-add-manual-q" type="button" class="btn-primary" style="flex:1">+ Add Question to Deck</button>
-          </div>
-          <p id="manual-error" class="error-banner" hidden></p>
+            <div class="manual-actions-row">
+              <button id="btn-add-manual-q" type="button" class="btn-primary" style="flex:1">+ Add Question to Deck</button>
+            </div>
+            <p id="manual-error" class="error-banner" hidden></p>
           </div>
 
           <!-- Pane B: Anki Flashcards Upload (.colpkg / .apkg / .txt / .csv) -->
           <div id="anki-import-pane" hidden>
             <p class="muted" style="font-size:0.84rem; margin:0 0 12px">
               Upload flashcards exported directly from <strong>Anki</strong> (<code>.colpkg</code>, <code>.apkg</code>, or <code>.txt</code>).
-              Supports <strong>Basic</strong>, <strong>Reversed</strong>, <strong>Cloze</strong>, and <strong>Image Occlusion</strong> cards with diagrams—everything runs privately in your browser.
+              Supports <strong>Basic</strong>, <strong>Reversed</strong>, <strong>Cloze</strong>, and <strong>Image Occlusion</strong> cards privately on your device.
             </p>
 
             <div id="anki-drop-zone" class="drop-zone" role="button" tabindex="0" aria-label="Upload Anki export file">
               <div class="drop-icon" aria-hidden="true">📦</div>
-              <p class="drop-title">Drop your Anki export here or <span class="accent-link">browse files</span></p>
-              <p class="drop-sub">Supports <strong>.colpkg</strong>, <strong>.apkg</strong>, and <strong>.txt / .csv</strong> exports (even large 300MB+ collections)</p>
+              <p class="drop-title">Drop your Anki export or <span class="accent-link">browse files</span></p>
+              <p class="drop-sub">Supports <strong>.colpkg</strong>, <strong>.apkg</strong>, and <strong>.txt / .csv</strong></p>
               <input id="anki-file-input" type="file" accept=".colpkg,.apkg,.txt,.csv,.tsv" hidden />
               <p id="anki-status" class="file-status" hidden></p>
             </div>
@@ -172,7 +194,7 @@
 
               <label class="anki-option-check">
                 <input id="anki-shuffle-check" type="checkbox" checked />
-                <span>Shuffle imported flashcards so topics mix across the world</span>
+                <span>Shuffle imported flashcards across all 3 realms</span>
               </label>
 
               <button id="btn-import-anki" type="button" class="btn-primary" style="width:100%">
@@ -181,35 +203,32 @@
             </div>
 
             <p class="muted" style="font-size:0.76rem; margin:12px 0 0">
-              Tip: In Anki desktop, go to <strong>File → Export…</strong> and choose <em>Anki Deck Package (.apkg)</em> or <em>Anki Collection Package (.colpkg)</em>.
+              Tip: In Anki, export via <strong>File → Export…</strong> as <em>.apkg</em> or <em>.colpkg</em> (works from iPhone Files / iCloud Drive too!).
             </p>
           </div>
         </div>
 
         <!-- Right column: Map Picker, Your Question Deck & Start Game -->
-        <div class="panel">
+        <div id="setup-pane-deck" class="panel setup-pane">
           <div class="panel-head">
-            <h2>2. Choose Your World Map</h2>
+            <h2>2. Choose Your World</h2>
             <span id="selected-map-pill" class="pill pill-emerald">Forest</span>
           </div>
 
           <div id="map-picker-list" class="map-picker-list" role="radiogroup" aria-label="Choose World Map">
-            <!-- Map 1: Forest (matching reference top banner) -->
+            <!-- Map 1: Forest -->
             <button type="button" class="map-banner-card active" data-theme="forest" role="radio" aria-checked="true">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#c8ff6e" />
                 <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd8df" />
-                <!-- Back houses -->
                 <rect x="116" y="42" width="44" height="40" rx="3" fill="#a6a6a6" />
                 <polygon points="138,8 164,43 112,43" fill="#5e4f3d" />
                 <rect x="242" y="38" width="48" height="44" rx="3" fill="#a6a6a6" />
                 <polygon points="266,4 294,40 238,40" fill="#5e4f3d" />
-                <!-- Front houses -->
                 <rect x="66" y="44" width="48" height="44" rx="4" fill="#7d7d7d" />
                 <polygon points="90,10 118,46 62,46" fill="#432c00" />
                 <rect x="168" y="42" width="48" height="44" rx="4" fill="#7d7d7d" />
                 <polygon points="192,8 220,44 164,44" fill="#432700" />
-                <!-- Forest bubble tree -->
                 <rect x="224" y="62" width="26" height="28" rx="6" fill="#432200" />
                 <circle cx="224" cy="56" r="14" fill="rgba(15,196,108,0.52)" />
                 <circle cx="242" cy="54" r="14" fill="rgba(22,208,116,0.52)" />
@@ -225,17 +244,15 @@
               </div>
             </button>
 
-            <!-- Map 2: Bubblegum Sky (matching reference middle banner) -->
+            <!-- Map 2: Bubblegum Sky -->
             <button type="button" class="map-banner-card" data-theme="bubblegum" role="radio" aria-checked="false">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#eca8f9" />
-                <!-- Overlapping soft hot-pink cloud ellipses -->
                 <ellipse cx="52" cy="62" rx="54" ry="26" fill="rgba(255,102,204,0.48)" />
                 <ellipse cx="128" cy="46" rx="58" ry="28" fill="rgba(255,102,204,0.46)" />
                 <ellipse cx="176" cy="74" rx="54" ry="22" fill="rgba(255,102,204,0.44)" />
                 <ellipse cx="286" cy="46" rx="44" ry="22" fill="rgba(255,102,204,0.5)" />
                 <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd7df" />
-                <!-- Violet-roofed grey cottages -->
                 <rect x="68" y="44" width="48" height="44" rx="4" fill="#a6a6a6" />
                 <polygon points="92,8 120,45 64,45" fill="#8b52ff" />
                 <rect x="144" y="72" width="48" height="20" rx="4" fill="#a6a6a6" />
@@ -249,11 +266,10 @@
               </div>
             </button>
 
-            <!-- Map 3: Water Ocean (matching reference bottom banner) -->
+            <!-- Map 3: Water Ocean -->
             <button type="button" class="map-banner-card" data-theme="ocean" role="radio" aria-checked="false">
               <svg class="map-banner-art" viewBox="0 0 360 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
                 <rect width="360" height="96" fill="#5175ff" />
-                <!-- Overlapping pale translucent water bubbles -->
                 <circle cx="38" cy="42" r="22" fill="rgba(210,224,240,0.55)" />
                 <circle cx="72" cy="18" r="9" fill="rgba(210,224,240,0.48)" />
                 <circle cx="80" cy="24" r="7" fill="rgba(210,224,240,0.42)" />
@@ -266,7 +282,6 @@
                 <circle cx="304" cy="64" r="20" fill="rgba(210,224,240,0.58)" />
                 <circle cx="332" cy="24" r="9" fill="rgba(210,224,240,0.45)" />
                 <rect x="0" y="82" width="360" height="14" rx="4" fill="#cfd7df" />
-                <!-- Pastel-pink-roofed grey cottages -->
                 <rect x="14" y="72" width="48" height="22" rx="4" fill="#a6a6a6" />
                 <polygon points="38,36 66,74 10,74" fill="#e49ef7" />
                 <rect x="122" y="50" width="50" height="42" rx="4" fill="#b8aeb2" />
@@ -287,9 +302,9 @@
           </div>
 
           <div id="manual-empty-state" class="empty-deck-state">
-            <p style="margin:0 0 4px; font-weight:600; color:#dce7ef; font-size:0.86rem">No custom questions added yet</p>
+            <p style="margin:0 0 4px; font-weight:600; color:#dce7ef; font-size:0.86rem">No custom questions yet</p>
             <p class="muted" style="margin:0; font-size:0.8rem">
-              Add Flashcard or Multiple Choice questions on the left, or play with the Built-in Anatomy Codex below.
+              Type flashcards or upload an Anki deck—or jump straight in with the Built-in Anatomy Pack below.
             </p>
           </div>
 
@@ -301,12 +316,12 @@
             <ul id="manual-q-list" class="deck-preview-list" style="max-height:155px; margin-bottom:12px"></ul>
           </div>
 
-          <div class="action-stack">
+          <div class="action-stack desktop-action-stack">
             <button id="btn-play-manual-only" type="button" class="btn-enter" style="margin-top:0" disabled>
-              ✦ Enter World with My Questions →
+              ✦ Start Playing with My Questions →
             </button>
             <button id="btn-play-builtin" type="button" class="btn-secondary">
-              Play with Built-in Anatomy Codex (24 Questions)
+              Play Built-in Anatomy Pack (24 Cards)
             </button>
             <button id="btn-continue-save" type="button" class="btn-continue" hidden>
               ↻ Continue Saved Journey
@@ -316,79 +331,81 @@
       </div>
 
       <footer class="setup-footer">
-        <span>Controls: <strong>WASD / Arrows</strong> Move</span>
+        <span>Laptop: <strong>WASD / Arrows</strong> Move • <strong>E</strong> Talk • <strong>B</strong> Shop • <strong>M</strong> Map</span>
         <span>•</span>
-        <span><strong>E / Space</strong> Talk &amp; Inspect</span>
-        <span>•</span>
-        <span><strong>L</strong> Lantern</span>
-        <span>•</span>
-        <span><strong>C</strong> Codex</span>
-        <span>•</span>
-        <span><strong>M</strong> Map</span>
+        <span>Phone: <strong>Tap Map</strong> to walk or use the <strong>Gamepad</strong> • Add to Home Screen to install!</span>
       </footer>
+    </div>
+
+    <!-- Pinned Bottom App Action Bar for Phones -->
+    <div class="mobile-play-dock">
+      <button id="btn-mobile-play-main" type="button" class="btn-enter mobile-dock-primary">
+        ✦ Play Built-in Pack (24) →
+      </button>
+      <button id="btn-mobile-resume" type="button" class="btn-continue mobile-dock-secondary" hidden>
+        ↻ Resume
+      </button>
     </div>
   </section>
 
-  <!-- ================= GAME SCREEN ================= -->
-  <main id="game-screen" class="game-screen" hidden>
-    <!-- Top HUD -->
+  <!-- ================= SCREEN 2: PLAY & ANSWER APP SCREEN ================= -->
+  <main id="game-screen" class="game-screen" hidden aria-label="Screen 2: Play and Answer Questions">
+    <!-- Compact Native App Top Bar -->
     <header class="hud-top">
-      <div class="hud-group hud-left">
-        <div id="hud-seals" class="hud-seals" title="Seals of Mastery">
-          <span class="seal-slot" data-seal="seal_structure" title="Seal of Structure (Osseon Ridge)">🦴</span>
-          <span class="seal-slot" data-seal="seal_flow" title="Seal of Flow (Cardia Harbor)">❤️</span>
-          <span class="seal-slot" data-seal="seal_signal" title="Seal of Signal (Synapse Hollow)">⚡</span>
+      <div class="hud-row hud-row-primary">
+        <div class="hud-group">
+          <button id="btn-new-notes" type="button" class="hud-btn hud-back-btn" title="Switch back to Screen 1: Questions &amp; Deck">
+            ← <span class="btn-label">Questions</span>
+          </button>
+          <span id="hud-zone-name" class="zone-pill">Crossroads Haven</span>
         </div>
-        <button id="btn-lantern" type="button" class="hud-chip" title="Toggle Lantern of Clarity (L)" disabled>
-          🏮 <span id="lantern-label">Locked</span>
-        </button>
-        <div class="hud-chip hud-hints" title="Hint Elixirs">
-          ✨ <span id="hud-hints-count">2</span>
-        </div>
-        <div class="hud-chip hud-coins" title="Gold Coins (spend at Pip's Shop!)">
-          🪙 <span id="hud-coins-count">0</span>
-        </div>
-        <div id="hud-streak-chip" class="hud-chip hud-streak" title="Study Streak Multiplier" hidden>
-          🔥 <span id="hud-streak-count">0</span>
+
+        <div class="hud-group">
+          <div class="mastery-pill" title="Study Deck Mastery">
+            <div class="mastery-bar"><div id="hud-mastery-fill" class="mastery-fill"></div></div>
+            <span id="hud-mastery-text">0/0 (0%)</span>
+          </div>
+          <div class="hud-chip hud-coins" title="Gold Coins (spend at Pip's Shop!)">
+            🪙 <span id="hud-coins-count">0</span>
+          </div>
+          <div id="hud-streak-chip" class="hud-chip hud-streak" title="Study Streak Multiplier" hidden>
+            🔥 <span id="hud-streak-count">0</span>
+          </div>
         </div>
       </div>
 
-      <div class="hud-group hud-center">
-        <span id="hud-zone-name" class="zone-pill">Crossroads Haven</span>
-        <div class="mastery-pill" title="Study Deck Mastery">
-          <div class="mastery-bar"><div id="hud-mastery-fill" class="mastery-fill"></div></div>
-          <span id="hud-mastery-text">0/0 Mastered</span>
+      <div class="hud-row hud-row-secondary">
+        <div class="hud-group">
+          <div id="hud-seals" class="hud-seals" title="Seals of Mastery">
+            <span class="seal-slot" data-seal="seal_structure" title="Seal of Structure (Osseon Ridge)">🦴</span>
+            <span class="seal-slot" data-seal="seal_flow" title="Seal of Flow (Cardia Harbor)">❤️</span>
+            <span class="seal-slot" data-seal="seal_signal" title="Seal of Signal (Synapse Hollow)">⚡</span>
+          </div>
+          <button id="btn-lantern" type="button" class="hud-chip" title="Toggle Lantern of Clarity (L)" disabled>
+            🏮 <span id="lantern-label">Locked</span>
+          </button>
+          <div class="hud-chip hud-hints" title="Hint Elixirs">
+            ✨ <span id="hud-hints-count">2</span>
+          </div>
         </div>
-      </div>
 
-      <div class="hud-group hud-right">
-        <select id="hud-theme-select" class="hud-theme-select" title="Switch World Map Theme" aria-label="Switch World Map Theme">
-          <option value="forest">🌲 Forest</option>
-          <option value="bubblegum">☁️ Bubblegum Sky</option>
-          <option value="ocean">🌊 Water Ocean</option>
-        </select>
-        <button id="btn-open-shop" type="button" class="hud-btn" title="Open Pip's Cosmetic & Pet Shop">🛍 Shop</button>
-        <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 Codex</button>
-        <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 Map</button>
-        <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>
-        <button id="btn-new-notes" type="button" class="hud-btn" title="Edit or Add Questions">✏️ Questions</button>
+        <div class="hud-group hud-actions-right">
+          <select id="hud-theme-select" class="hud-theme-select" title="Switch World Map Theme" aria-label="Switch World Map Theme">
+            <option value="forest">🌲 Forest</option>
+            <option value="bubblegum">☁️ Sky</option>
+            <option value="ocean">🌊 Ocean</option>
+          </select>
+          <button id="btn-open-shop" type="button" class="hud-btn" title="Open Pip's Cosmetic &amp; Pet Shop (B)">🛍 <span class="btn-label">Shop</span></button>
+          <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 <span class="btn-label">Codex</span></button>
+          <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 <span class="btn-label">Map</span></button>
+          <button id="btn-mute" type="button" class="hud-btn" title="Toggle Sound">🔊</button>
+        </div>
       </div>
     </header>
 
-    <!-- Game Canvas Stage -->
+    <!-- Game Canvas Stage (auto-scales cleanly inside 100dvh on Phone & Laptop) -->
     <div class="stage-wrap">
       <canvas id="game-canvas" width="960" height="640" aria-label="Anatomy World Game Map"></canvas>
-
-      <!-- Touch Controls (Mobile / Tablet) -->
-      <div id="touch-controls" class="touch-controls" aria-label="Touch Controls">
-        <div class="dpad">
-          <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move Up">▲</button>
-          <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move Left">◀</button>
-          <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move Right">▶</button>
-          <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move Down">▼</button>
-        </div>
-        <button id="touch-interact" type="button" class="touch-action-btn">Talk / Inspect</button>
-      </div>
     </div>
 
     <!-- Bottom Objective Strip -->
@@ -398,12 +415,24 @@
         <span id="hud-objective">Speak with Elder Veyra near the Obelisk in Crossroads Haven.</span>
       </div>
       <div class="controls-hint">
-        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>WASD</kbd> / Click Map</span>
         <span><kbd>E</kbd> Talk</span>
-        <span><kbd>L</kbd> Lantern</span>
-        <span><kbd>C</kbd> Codex</span>
+        <span><kbd>B</kbd> Shop</span>
+        <span><kbd>M</kbd> Map</span>
       </div>
     </footer>
+
+    <!-- Dedicated Unobstructed Touch Gamepad Dock (shown on Phone / Touch devices below the map!) -->
+    <div id="touch-controls" class="touch-controls" aria-label="Touch Gamepad">
+      <div class="dpad">
+        <button type="button" class="dpad-btn dpad-up" data-dir="up" aria-label="Move Up">▲</button>
+        <button type="button" class="dpad-btn dpad-left" data-dir="left" aria-label="Move Left">◀</button>
+        <button type="button" class="dpad-btn dpad-right" data-dir="right" aria-label="Move Right">▶</button>
+        <button type="button" class="dpad-btn dpad-down" data-dir="down" aria-label="Move Down">▼</button>
+      </div>
+      <div class="touch-mid-hint">Tap anywhere on map to walk</div>
+      <button id="touch-interact" type="button" class="touch-action-btn">✦ Talk / Open</button>
+    </div>
   </main>
 
   <!-- ================= DIALOGUE & QUESTION ENCOUNTER MODAL ================= -->
@@ -458,7 +487,7 @@
           </div>
           <div class="q-image-bar">
             <span id="q-image-bar-label" class="muted">Diagram from your study notes</span>
-            <button id="btn-zoom-q-image" type="button" class="btn-ghost-sm">🔍 Zoom Diagram</button>
+            <button id="btn-zoom-q-image" type="button" class="btn-ghost-sm">🔍 Zoom</button>
           </div>
         </div>
         <p id="q-prompt" class="q-prompt"></p>
@@ -490,7 +519,7 @@
           </div>
 
           <div id="fc-rating-box" class="fc-rating-box" hidden>
-            <p class="fc-rating-prompt">How well did you know this answer? <strong>Rate yourself 1 – 10</strong> <span class="muted">(7–10 = Mastered, 1–6 = Review later)</span></p>
+            <p class="fc-rating-prompt">How well did you know this? <strong>Rate 1 – 10</strong> <span class="muted">(7–10 = Mastered)</span></p>
             <div id="fc-rating-scale" class="fc-rating-scale" role="group" aria-label="Rate your answer from 1 to 10"></div>
           </div>
         </div>
@@ -501,7 +530,7 @@
         </div>
 
         <div class="enc-actions enc-actions-between">
-          <button id="btn-use-hint" type="button" class="btn-ghost-sm">🏮 Use Lantern Hint</button>
+          <button id="btn-use-hint" type="button" class="btn-ghost-sm">🏮 Hint</button>
           <button id="btn-next-question" type="button" class="btn-primary" hidden>Continue →</button>
         </div>
       </div>
@@ -543,7 +572,7 @@
       <div id="victory-stats" class="victory-stats"></div>
       <div class="victory-actions">
         <button id="btn-victory-continue" type="button" class="btn-primary">Continue Exploring</button>
-        <button id="btn-victory-new-notes" type="button" class="btn-secondary">Create / Edit Questions</button>
+        <button id="btn-victory-new-notes" type="button" class="btn-secondary">Edit Questions</button>
       </div>
     </div>
   </div>
@@ -586,12 +615,12 @@
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261209c"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261209c"></script>
-  <script defer src="js/ankiImporter.js?v=20261209c"></script>
-  <script defer src="js/worldData.js?v=20261209c"></script>
-  <script defer src="js/audio.js?v=20261209c"></script>
-  <script defer src="js/engine.js?v=20261209c"></script>
-  <script defer src="js/main.js?v=20261209c"></script>
+  <script defer src="js/fallbackBank.js?v=20261209d"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261209d"></script>
+  <script defer src="js/ankiImporter.js?v=20261209d"></script>
+  <script defer src="js/worldData.js?v=20261209d"></script>
+  <script defer src="js/audio.js?v=20261209d"></script>
+  <script defer src="js/engine.js?v=20261209d"></script>
+  <script defer src="js/main.js?v=20261209d"></script>
 </body>
 </html>
