@@ -445,6 +445,176 @@ button, input, select, textarea {
   font-size: 0.78rem;
 }
 
+/* ================= SAVE SLOTS ================= */
+.save-slots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.save-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1.5px solid var(--border-subtle);
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+
+.save-slot-card:hover {
+  border-color: rgba(230, 184, 92, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.save-slot-card.selected {
+  border-color: var(--gold-bright);
+  background: rgba(230, 184, 92, 0.12);
+  box-shadow: 0 0 0 1px rgba(230, 184, 92, 0.25);
+}
+
+.save-slot-card.empty {
+  border-style: dashed;
+}
+
+.save-slot-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.save-slot-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.save-slot-num {
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(87, 217, 210, 0.16);
+  color: #a6f7f2;
+  flex-shrink: 0;
+}
+
+.save-slot-card.selected .save-slot-num {
+  background: var(--gold-bright);
+  color: #161108;
+}
+
+.save-slot-name {
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--text-main);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-slot-time {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.save-slot-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: #c8dae6;
+}
+
+.save-slot-bar-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-slot-bar {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.save-slot-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--cyan), var(--gold));
+}
+
+.save-slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.save-slot-play-btn {
+  padding: 5px 11px !important;
+  font-size: 0.78rem !important;
+  border-radius: 8px !important;
+}
+
+.save-slot-icon-btn {
+  padding: 4px 8px;
+  font-size: 0.75rem;
+  border-radius: 8px;
+}
+
+.save-slot-del-btn {
+  color: #ffb0ba;
+  border-color: rgba(224, 93, 109, 0.35);
+}
+
+.save-slot-del-btn:hover {
+  background: rgba(224, 93, 109, 0.25) !important;
+  border-color: var(--crimson) !important;
+}
+
+.save-slot-rename-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.save-slot-rename-input {
+  flex: 1;
+  padding: 6px 9px !important;
+  font-size: 0.84rem !important;
+}
+
+.slot-overwrite-note {
+  margin: -4px 0 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(230, 184, 92, 0.14);
+  border: 1px solid rgba(230, 184, 92, 0.45);
+  color: #fce8b3;
+  font-size: 0.78rem;
+}
+
+.slots-modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
 /* Realm Unlocked Celebration Modal */
 .realm-unlock-card {
   max-width: 520px;
