@@ -1,4 +1,4 @@
-const CACHE_NAME = "anatomy-world-v20261209e";
+const CACHE_NAME = "anatomy-world-v20261209f";
 const CORE_ASSETS = [
   "./",
   "./index.html",
