@@ -1,7 +1,10 @@
 (function () {
   window.AnatomyWorld = window.AnatomyWorld || {};
 
-  const SAVE_KEY = "anatomy_world_save_v1";
+  const LEGACY_SAVE_KEY = "anatomy_world_save_v1";
+  const SAVE_SLOT_PREFIX = "anatomy_world_save_slot_";
+  const ACTIVE_SLOT_KEY = "anatomy_world_active_slot_v1";
+  const SAVE_SLOT_IDS = [1, 2, 3];
 
   class GameEngine {
     constructor(canvas, callbacks) {
@@ -79,6 +82,142 @@
       this.state = null;
       this.nearbyTarget = null;
       this.moveTarget = null;
+      this.migrateLegacySaveIfNeeded();
+      this.activeSlot = this.loadActiveSlotId();
+    }
+
+    normalizeSlotId(slotId) {
+      const n = Number(slotId);
+      return SAVE_SLOT_IDS.includes(n) ? n : 1;
+    }
+
+    getSlotKey(slotId) {
+      return `${SAVE_SLOT_PREFIX}${this.normalizeSlotId(slotId)}`;
+    }
+
+    loadActiveSlotId() {
+      try {
+        const raw = localStorage.getItem(ACTIVE_SLOT_KEY);
+        if (raw) return this.normalizeSlotId(raw);
+      } catch (_) {}
+      return 1;
+    }
+
+    setActiveSlot(slotId) {
+      const id = this.normalizeSlotId(slotId);
+      this.activeSlot = id;
+      try {
+        localStorage.setItem(ACTIVE_SLOT_KEY, String(id));
+      } catch (_) {}
+      return id;
+    }
+
+    migrateLegacySaveIfNeeded() {
+      try {
+        const legacy = localStorage.getItem(LEGACY_SAVE_KEY);
+        if (!legacy) return;
+        const slot1Key = this.getSlotKey(1);
+        if (!localStorage.getItem(slot1Key)) {
+          localStorage.setItem(slot1Key, legacy);
+        }
+        localStorage.removeItem(LEGACY_SAVE_KEY);
+      } catch (_) {}
+    }
+
+    getSaveSlotsSummary() {
+      const WD = window.AnatomyWorld.WorldData;
+      return SAVE_SLOT_IDS.map((slot) => {
+        try {
+          const raw = localStorage.getItem(this.getSlotKey(slot));
+          if (!raw) {
+            return { slot, occupied: false, isActive: slot === this.activeSlot };
+          }
+          const data = JSON.parse(raw);
+          if (!data || !data.player || !data.questionMap) {
+            return { slot, occupied: false, isActive: slot === this.activeSlot };
+          }
+          const deckIds =
+            (data.deckMeta && Array.isArray(data.deckMeta.deckIds) && data.deckMeta.deckIds.length)
+              ? data.deckMeta.deckIds
+              : Object.keys(data.questionMap || {});
+          let mastered = 0;
+          for (const id of deckIds) {
+            if (data.mastery && data.mastery[id] && data.mastery[id].mastered) mastered++;
+          }
+          const total = deckIds.length;
+          const pct = total > 0 ? Math.round((mastered / total) * 100) : 0;
+          const themeId = data.mapTheme && WD.MAP_THEMES[data.mapTheme] ? data.mapTheme : "forest";
+          const themeDef = WD.MAP_THEMES[themeId] || WD.MAP_THEMES.forest;
+          const zoneDef = WD.ZONES[data.zone];
+          const seals = Array.isArray(data.seals) ? data.seals.length : 0;
+          const unlockedRealms = Array.isArray(data.unlockedRealms) && data.unlockedRealms.length
+            ? data.unlockedRealms.length
+            : 1;
+          const deckName = (data.deckMeta && data.deckMeta.deckName) || "Study Journey";
+          return {
+            slot,
+            occupied: true,
+            isActive: slot === this.activeSlot,
+            slotName: data.slotName || deckName,
+            deckName,
+            mapTheme: themeId,
+            themeName: themeDef.name,
+            themeEmoji: themeDef.emoji || "🌲",
+            zoneName: zoneDef ? zoneDef.name : "Crossroads Haven",
+            mastered,
+            total,
+            pct,
+            seals,
+            coins: Number.isFinite(data.coins) ? data.coins : 0,
+            unlockedRealms,
+            updatedAt: data.updatedAt || (data.deckMeta && data.deckMeta.createdAt) || 0
+          };
+        } catch (_) {
+          return { slot, occupied: false, isActive: slot === this.activeSlot };
+        }
+      });
+    }
+
+    getMostRecentSlotId() {
+      const occupied = this.getSaveSlotsSummary().filter((s) => s.occupied);
+      if (occupied.length === 0) return null;
+      occupied.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      return occupied[0].slot;
+    }
+
+    renameSaveSlot(slotId, newName) {
+      const id = this.normalizeSlotId(slotId);
+      const clean = String(newName || "").trim().slice(0, 42);
+      if (!clean) return false;
+      try {
+        const key = this.getSlotKey(id);
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          parsed.slotName = clean;
+          localStorage.setItem(key, JSON.stringify(parsed));
+        }
+        if (this.state && this.activeSlot === id) {
+          this.state.slotName = clean;
+          this.saveProgress();
+          this.emitStateUpdate();
+        }
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    deleteSaveSlot(slotId) {
+      const id = this.normalizeSlotId(slotId);
+      try {
+        localStorage.removeItem(this.getSlotKey(id));
+      } catch (_) {}
+      if (this.state && this.activeSlot === id) {
+        this.stopLoop();
+        this.state = null;
+      }
+      return true;
     }
 
     getTheme() {
@@ -281,6 +420,8 @@
         },
         mapTheme: "forest",
         unlockedRealms: ["forest"],
+        slotName: deck.deckName || "Study Journey",
+        updatedAt: Date.now(),
         questionMap,
         npcAssignments: assignments,
         regionPools,
@@ -319,7 +460,10 @@
       };
     }
 
-    startNewGame(deck) {
+    startNewGame(deck, slotId) {
+      if (slotId !== undefined && slotId !== null) {
+        this.setActiveSlot(slotId);
+      }
       this.state = this.ensureStateDefaults(this.createFreshState(deck));
       this.keys = {};
       this.touchDir = { x: 0, y: 0 };
@@ -331,14 +475,15 @@
       this.running = true;
       this.paused = false;
       const theme = this.getTheme();
-      this.showZoneBanner(`${theme.name} — Crossroads Haven`, theme.tagline);
+      this.showZoneBanner(`${theme.name} — Crossroads Haven`, `Slot ${this.activeSlot} • ${theme.tagline}`);
       this.startLoop();
       this.emitStateUpdate();
     }
 
-    loadSavedGame() {
+    loadSavedGame(slotId) {
       try {
-        const raw = localStorage.getItem(SAVE_KEY);
+        const targetSlot = slotId !== undefined && slotId !== null ? this.normalizeSlotId(slotId) : this.activeSlot;
+        const raw = localStorage.getItem(this.getSlotKey(targetSlot));
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (!parsed || !parsed.player || !parsed.questionMap || !parsed.zone) return false;
@@ -349,9 +494,11 @@
           parsed.player.y = 11.4 * this.tileSize;
         }
         if (!parsed.mapTheme || !WD.MAP_THEMES[parsed.mapTheme]) parsed.mapTheme = "forest";
+        this.setActiveSlot(targetSlot);
         this.state = this.ensureStateDefaults(parsed);
         this.keys = {};
         this.touchDir = { x: 0, y: 0 };
+        this.moveTarget = null;
         this.warpCooldown = 0;
         this.petPos = { x: this.state.player.x - 24, y: this.state.player.y };
         this.sound.setTheme(this.state.zone === "sanctuary" ? "sanctuary" : this.state.mapTheme);
@@ -364,7 +511,7 @@
           this.saveProgress();
           this.showZoneBanner("Full-Deck Campaign Active!", "Master every card in all 3 realms to restore the Codex");
         } else if (zoneDef) {
-          this.showZoneBanner(`${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
+          this.showZoneBanner(`Slot ${this.activeSlot}: ${theme.name} — ${zoneDef.name}`, zoneDef.subtitle);
         }
         this.startLoop();
         this.emitStateUpdate();
@@ -374,24 +521,28 @@
       }
     }
 
-    hasSavedGame() {
+    hasSavedGame(slotId) {
       try {
-        return Boolean(localStorage.getItem(SAVE_KEY));
+        if (slotId !== undefined && slotId !== null) {
+          return Boolean(localStorage.getItem(this.getSlotKey(slotId)));
+        }
+        return SAVE_SLOT_IDS.some((id) => Boolean(localStorage.getItem(this.getSlotKey(id))));
       } catch (_) {
         return false;
       }
     }
 
-    clearSavedGame() {
-      try {
-        localStorage.removeItem(SAVE_KEY);
-      } catch (_) {}
+    clearSavedGame(slotId) {
+      this.deleteSaveSlot(slotId !== undefined && slotId !== null ? slotId : this.activeSlot);
     }
 
     saveProgress() {
-      if (!this.state) return;
+      if (!this.state) return false;
+      this.state.updatedAt = Date.now();
+      const key = this.getSlotKey(this.activeSlot);
       try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify(this.state));
+        localStorage.setItem(key, JSON.stringify(this.state));
+        return true;
       } catch (_) {
         // If embedded study images exceed localStorage quota, save a lightweight copy without large data URLs
         try {
@@ -403,8 +554,25 @@
               lightQuestionMap[id] = q;
             }
           }
-          localStorage.setItem(SAVE_KEY, JSON.stringify({ ...this.state, questionMap: lightQuestionMap }));
-        } catch (_) {}
+          localStorage.setItem(key, JSON.stringify({ ...this.state, questionMap: lightQuestionMap }));
+          return true;
+        } catch (_) {
+          // Last-resort strip of all inline data URLs so multiple save slots always fit cleanly
+          try {
+            const ultraLightMap = {};
+            for (const [id, q] of Object.entries(this.state.questionMap || {})) {
+              if (q && q.imageUrl && q.imageUrl.startsWith("data:")) {
+                ultraLightMap[id] = { ...q, imageUrl: null };
+              } else {
+                ultraLightMap[id] = q;
+              }
+            }
+            localStorage.setItem(key, JSON.stringify({ ...this.state, questionMap: ultraLightMap }));
+            return true;
+          } catch (_) {
+            return false;
+          }
+        }
       }
     }
 
