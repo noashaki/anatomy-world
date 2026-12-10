@@ -40,6 +40,9 @@
   const selectedMapPill = document.getElementById("selected-map-pill");
   const mapBannerCards = Array.from(document.querySelectorAll(".map-banner-card"));
   const realmLockHint = document.getElementById("realm-lock-hint");
+  const selectedSlotPill = document.getElementById("selected-slot-pill");
+  const saveSlotsList = document.getElementById("save-slots-list");
+  const slotOverwriteNote = document.getElementById("slot-overwrite-note");
 
   // DOM Elements — Source Tabs & Anki Importer
   const btnTabManual = document.getElementById("btn-tab-manual");
@@ -73,6 +76,8 @@
   const hudMasteryText = document.getElementById("hud-mastery-text");
   const hudObjective = document.getElementById("hud-objective");
   const hudThemeSelect = document.getElementById("hud-theme-select");
+  const btnOpenSlots = document.getElementById("btn-open-slots");
+  const hudSlotLabel = document.getElementById("hud-slot-label");
   const btnOpenShop = document.getElementById("btn-open-shop");
   const btnOpenCodex = document.getElementById("btn-open-codex");
   const btnOpenMap = document.getElementById("btn-open-map");
@@ -145,6 +150,13 @@
   const btnRealmTravel = document.getElementById("btn-realm-travel");
   const btnRealmStay = document.getElementById("btn-realm-stay");
 
+  // DOM Elements — Save Slots Modal (Screen 2)
+  const slotsModal = document.getElementById("slots-modal");
+  const slotsModalStatus = document.getElementById("slots-modal-status");
+  const slotsModalList = document.getElementById("slots-modal-list");
+  const btnSaveNow = document.getElementById("btn-save-now");
+  const btnCloseSlots = document.getElementById("btn-close-slots");
+
   // DOM Elements — Shop Modal
   const shopModal = document.getElementById("shop-modal");
   const shopCoinsPill = document.getElementById("shop-coins-pill");
@@ -172,6 +184,12 @@
   let activeShopCategory = "cloaks";
   let pendingRealmUnlocks = [];
   let activeUnlockRealmId = null;
+  let selectedSaveSlot = 1;
+  let renamingSlotId = null;
+  let deleteArmedSlotId = null;
+  let deleteArmTimer = null;
+  let overwriteArmedAction = null;
+  let overwriteArmTimer = null;
 
   function syncRealmUi() {
     const hasEngine = typeof engine !== "undefined" && engine && engine.state;
@@ -516,17 +534,321 @@
     onRealmUnlocked: queueRealmUnlock
   });
 
+  selectedSaveSlot = engine.activeSlot || 1;
   syncRealmUi();
 
   btnMute.textContent = engine.sound.muted ? "🔇" : "🔊";
 
-  function syncResumeButtons() {
-    const canResume = Boolean(engine.state || engine.hasSavedGame());
-    btnContinueSave.hidden = !canResume;
-    if (btnHeaderResume) btnHeaderResume.hidden = !canResume;
-    if (btnMobileResume) btnMobileResume.hidden = !canResume;
+  function formatRelativeTime(ts) {
+    if (!ts) return "";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return "Just now";
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin}m ago`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `${diffHr}h ago`;
+    const diffDays = Math.floor(diffHr / 24);
+    if (diffDays === 1) return "Yesterday";
+    if (diffDays < 7) return `${diffDays}d ago`;
+    try {
+      return new Date(ts).toLocaleDateString();
+    } catch (_) {
+      return "";
+    }
   }
 
+  function clearOverwriteArm() {
+    overwriteArmedAction = null;
+    if (overwriteArmTimer) {
+      clearTimeout(overwriteArmTimer);
+      overwriteArmTimer = null;
+    }
+    if (slotOverwriteNote) slotOverwriteNote.hidden = true;
+  }
+
+  function getResumeTargetSlot() {
+    if (engine.state && engine.activeSlot) return engine.activeSlot;
+    if (engine.hasSavedGame(selectedSaveSlot)) return selectedSaveSlot;
+    return engine.getMostRecentSlotId();
+  }
+
+  function syncResumeButtons() {
+    const resumeSlot = getResumeTargetSlot();
+    const canResume = Boolean(resumeSlot);
+    btnContinueSave.hidden = !canResume;
+    if (canResume) {
+      btnContinueSave.textContent = `↻ Continue Saved Game (Slot ${resumeSlot})`;
+    }
+    if (btnHeaderResume) {
+      btnHeaderResume.hidden = !canResume;
+      if (canResume) btnHeaderResume.textContent = `↻ Slot ${resumeSlot}`;
+    }
+    if (btnMobileResume) {
+      btnMobileResume.hidden = !canResume;
+      if (canResume) btnMobileResume.textContent = `↻ Slot ${resumeSlot}`;
+    }
+    if (selectedSlotPill) {
+      selectedSlotPill.textContent = `Slot ${selectedSaveSlot} Selected`;
+    }
+    if (hudSlotLabel) {
+      hudSlotLabel.textContent = `Slot ${engine.activeSlot}`;
+    }
+    updateStartButtonsForSlot();
+  }
+
+  function updateStartButtonsForSlot() {
+    const count = manualQuestions.length;
+    const occupied = engine.hasSavedGame(selectedSaveSlot);
+    const slotTag = `Slot ${selectedSaveSlot}`;
+    if (overwriteArmedAction === "manual") {
+      btnPlayManualOnly.textContent = `⚠️ Confirm Overwrite ${slotTag} (${count} Cards) →`;
+    } else {
+      btnPlayManualOnly.textContent =
+        count > 0
+          ? `✦ Start in ${slotTag} (${count} Question${count === 1 ? "" : "s"})${occupied ? " • Replaces" : ""} →`
+          : `✦ Start in ${slotTag} with My Questions →`;
+    }
+    if (overwriteArmedAction === "builtin") {
+      btnPlayBuiltin.textContent = `⚠️ Confirm Overwrite ${slotTag} (Built-in 24)`;
+    } else {
+      btnPlayBuiltin.textContent = `Play Built-in Pack in ${slotTag} (24 Cards)`;
+    }
+    if (btnMobilePlayMain) {
+      if (overwriteArmedAction === "mobile") {
+        btnMobilePlayMain.textContent = `⚠️ Overwrite ${slotTag}? Tap Again →`;
+      } else {
+        btnMobilePlayMain.textContent =
+          count > 0
+            ? `✦ Play in ${slotTag} (${count}) →`
+            : `✦ Play Pack in ${slotTag} →`;
+      }
+    }
+  }
+
+  function renderSaveSlots(containerEl, mode) {
+    if (!containerEl) return;
+    const slots = engine.getSaveSlotsSummary();
+    containerEl.innerHTML = "";
+
+    slots.forEach((s) => {
+      const isSelected = mode === "setup" ? s.slot === selectedSaveSlot : s.slot === engine.activeSlot;
+      const card = document.createElement("div");
+      card.className = `save-slot-card ${isSelected ? "selected" : ""} ${!s.occupied ? "empty" : ""}`;
+      card.setAttribute("role", "listitem");
+
+      if (mode === "setup") {
+        card.addEventListener("click", (e) => {
+          if (e.target.closest("button") || e.target.closest("input")) return;
+          selectedSaveSlot = s.slot;
+          engine.setActiveSlot(s.slot);
+          clearOverwriteArm();
+          renderSaveSlots(saveSlotsList, "setup");
+          syncResumeButtons();
+        });
+      }
+
+      const top = document.createElement("div");
+      top.className = "save-slot-top";
+
+      const titleWrap = document.createElement("div");
+      titleWrap.className = "save-slot-title-wrap";
+      titleWrap.innerHTML = `<span class="save-slot-num">Slot ${s.slot}</span>`;
+
+      if (s.occupied && renamingSlotId === s.slot) {
+        const renameRow = document.createElement("div");
+        renameRow.className = "save-slot-rename-row";
+        renameRow.style.flex = "1";
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "text-input save-slot-rename-input";
+        inp.value = s.slotName;
+        inp.maxLength = 42;
+        inp.placeholder = "Name this save...";
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn-primary save-slot-icon-btn";
+        saveBtn.textContent = "Save";
+        const commitRename = () => {
+          if (inp.value.trim()) engine.renameSaveSlot(s.slot, inp.value.trim());
+          renamingSlotId = null;
+          renderAllSaveSlotViews();
+        };
+        saveBtn.addEventListener("click", commitRename);
+        inp.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            commitRename();
+          } else if (ev.key === "Escape") {
+            renamingSlotId = null;
+            renderAllSaveSlotViews();
+          }
+        });
+        renameRow.appendChild(inp);
+        renameRow.appendChild(saveBtn);
+        titleWrap.appendChild(renameRow);
+        setTimeout(() => { inp.focus(); inp.select(); }, 0);
+      } else {
+        const nameEl = document.createElement("span");
+        nameEl.className = "save-slot-name";
+        nameEl.textContent = s.occupied ? s.slotName : "Empty Slot";
+        titleWrap.appendChild(nameEl);
+      }
+
+      top.appendChild(titleWrap);
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "save-slot-time";
+      timeEl.textContent = s.occupied
+        ? formatRelativeTime(s.updatedAt)
+        : mode === "setup"
+        ? isSelected
+          ? "✓ Selected"
+          : "Tap to select"
+        : "Empty";
+      top.appendChild(timeEl);
+      card.appendChild(top);
+
+      if (s.occupied) {
+        const barWrap = document.createElement("div");
+        barWrap.className = "save-slot-bar-wrap";
+        barWrap.innerHTML = `<div class="save-slot-bar"><div class="save-slot-fill" style="width:${s.pct}%"></div></div><span class="save-slot-time">${s.mastered}/${s.total} (${s.pct}%)</span>`;
+        card.appendChild(barWrap);
+
+        const meta = document.createElement("div");
+        meta.className = "save-slot-meta";
+        meta.innerHTML = `<span>${s.themeEmoji} ${escapeHtml(s.themeName)}</span><span>•</span><span>${s.seals}/3 Seals</span><span>•</span><span>🪙 ${s.coins}</span><span>•</span><span>${s.unlockedRealms}/3 Realms</span>`;
+        card.appendChild(meta);
+
+        const actions = document.createElement("div");
+        actions.className = "save-slot-actions";
+
+        if (mode === "ingame" && s.slot === engine.activeSlot) {
+          const activePill = document.createElement("span");
+          activePill.className = "pill pill-emerald";
+          activePill.textContent = "✓ Currently Playing";
+          actions.appendChild(activePill);
+        } else {
+          const playBtn = document.createElement("button");
+          playBtn.type = "button";
+          playBtn.className = "btn-continue save-slot-play-btn";
+          playBtn.textContent = mode === "setup" ? `▶ Resume Slot ${s.slot}` : `↻ Switch to Slot ${s.slot}`;
+          playBtn.addEventListener("click", () => {
+            if (mode === "ingame") closeSlotsModal();
+            resumeSlotById(s.slot);
+          });
+          actions.appendChild(playBtn);
+        }
+
+        const renameBtn = document.createElement("button");
+        renameBtn.type = "button";
+        renameBtn.className = "btn-ghost-sm save-slot-icon-btn";
+        renameBtn.textContent = "✏️ Rename";
+        renameBtn.addEventListener("click", () => {
+          renamingSlotId = renamingSlotId === s.slot ? null : s.slot;
+          renderAllSaveSlotViews();
+        });
+        actions.appendChild(renameBtn);
+
+        const canDelete = !(mode === "ingame" && s.slot === engine.activeSlot);
+        if (canDelete) {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-ghost-sm save-slot-icon-btn save-slot-del-btn";
+          delBtn.textContent = deleteArmedSlotId === s.slot ? "Confirm Delete?" : "🗑 Delete";
+          delBtn.addEventListener("click", () => {
+            if (deleteArmedSlotId !== s.slot) {
+              deleteArmedSlotId = s.slot;
+              if (deleteArmTimer) clearTimeout(deleteArmTimer);
+              deleteArmTimer = setTimeout(() => {
+                deleteArmedSlotId = null;
+                renderAllSaveSlotViews();
+              }, 3500);
+              renderAllSaveSlotViews();
+              return;
+            }
+            if (deleteArmTimer) clearTimeout(deleteArmTimer);
+            deleteArmedSlotId = null;
+            engine.deleteSaveSlot(s.slot);
+            clearOverwriteArm();
+            renderAllSaveSlotViews();
+            syncRealmUi();
+            syncResumeButtons();
+          });
+          actions.appendChild(delBtn);
+        }
+
+        card.appendChild(actions);
+      } else if (mode === "ingame") {
+        const actions = document.createElement("div");
+        actions.className = "save-slot-actions";
+        const newHereBtn = document.createElement("button");
+        newHereBtn.type = "button";
+        newHereBtn.className = "btn-secondary save-slot-play-btn";
+        newHereBtn.textContent = `+ Start New Game in Slot ${s.slot}`;
+        newHereBtn.addEventListener("click", () => {
+          engine.saveProgress();
+          selectedSaveSlot = s.slot;
+          engine.setActiveSlot(s.slot);
+          slotsModal.hidden = true;
+          engine.setPaused(true);
+          gameScreen.hidden = true;
+          setupScreen.hidden = false;
+          setMobileSetupPane("deck");
+          renderAllSaveSlotViews();
+          syncRealmUi();
+          syncResumeButtons();
+        });
+        actions.appendChild(newHereBtn);
+        card.appendChild(actions);
+      }
+
+      containerEl.appendChild(card);
+    });
+  }
+
+  function renderAllSaveSlotViews() {
+    renderSaveSlots(saveSlotsList, "setup");
+    if (slotsModal && !slotsModal.hidden) {
+      renderSaveSlots(slotsModalList, "ingame");
+    }
+  }
+
+  function openSlotsModal() {
+    if (!engine.state) return;
+    engine.setPaused(true);
+    engine.saveProgress();
+    renamingSlotId = null;
+    deleteArmedSlotId = null;
+    if (slotsModalStatus) {
+      slotsModalStatus.textContent = `✓ Auto-saved to Slot ${engine.activeSlot}`;
+    }
+    slotsModal.hidden = false;
+    renderSaveSlots(slotsModalList, "ingame");
+  }
+
+  function closeSlotsModal() {
+    slotsModal.hidden = true;
+    renamingSlotId = null;
+    deleteArmedSlotId = null;
+    engine.setPaused(false);
+  }
+
+  if (btnOpenSlots) btnOpenSlots.addEventListener("click", openSlotsModal);
+  if (btnCloseSlots) btnCloseSlots.addEventListener("click", closeSlotsModal);
+  if (btnSaveNow) {
+    btnSaveNow.addEventListener("click", () => {
+      if (!engine.state) return;
+      const ok = engine.saveProgress();
+      if (slotsModalStatus) {
+        slotsModalStatus.textContent = ok
+          ? `✓ Saved to Slot ${engine.activeSlot} just now!`
+          : "⚠️ Browser storage is full — delete an unused slot to free space.";
+      }
+      renderAllSaveSlotViews();
+    });
+  }
+
+  renderSaveSlots(saveSlotsList, "setup");
   syncResumeButtons();
 
   // Phone Segmented Tabs on Screen 1 (Add Questions vs World & Deck)
@@ -604,16 +926,7 @@
     manualEmptyState.hidden = count > 0;
     manualListWrap.hidden = count === 0;
     btnPlayManualOnly.disabled = count === 0;
-    btnPlayManualOnly.textContent =
-      count > 0
-        ? `✦ Start Playing with My Questions (${count}) →`
-        : "✦ Start Playing with My Questions →";
-    if (btnMobilePlayMain) {
-      btnMobilePlayMain.textContent =
-        count > 0
-          ? `✦ Play My Deck (${count}) →`
-          : "✦ Play Built-in Pack (24) →";
-    }
+    updateStartButtonsForSlot();
     manualQList.innerHTML = "";
 
     const maxRendered = 120;
@@ -724,29 +1037,62 @@
     renderManualQuestionsList();
   });
 
+  function tryLaunchInSelectedSlot(deck, actionKey) {
+    if (engine.hasSavedGame(selectedSaveSlot) && overwriteArmedAction !== actionKey) {
+      overwriteArmedAction = actionKey;
+      if (overwriteArmTimer) clearTimeout(overwriteArmTimer);
+      overwriteArmTimer = setTimeout(() => {
+        clearOverwriteArm();
+        updateStartButtonsForSlot();
+      }, 4500);
+      if (slotOverwriteNote) {
+        slotOverwriteNote.hidden = false;
+        slotOverwriteNote.textContent = `⚠️ Slot ${selectedSaveSlot} already has a saved game. Click again to overwrite Slot ${selectedSaveSlot}, or select an empty Save Slot above to keep it safe!`;
+      }
+      updateStartButtonsForSlot();
+      return;
+    }
+    clearOverwriteArm();
+    launchGameWithDeck(deck, selectedSaveSlot);
+  }
+
   btnPlayManualOnly.addEventListener("click", () => {
     if (manualQuestions.length === 0) return;
     const deck = AW.NoteAnalyzer.buildManualDeck(manualQuestions);
-    launchGameWithDeck(deck);
+    tryLaunchInSelectedSlot(deck, "manual");
   });
 
   btnPlayBuiltin.addEventListener("click", () => {
     const deck = AW.NoteAnalyzer.buildBuiltinDeck();
-    launchGameWithDeck(deck);
+    tryLaunchInSelectedSlot(deck, "builtin");
   });
 
-  function resumeExistingJourney() {
+  function resumeSlotById(slotId) {
+    const targetSlot = slotId || getResumeTargetSlot();
+    if (!targetSlot) return;
     engine.sound.init();
-    if (engine.state) {
+    clearOverwriteArm();
+    selectedSaveSlot = targetSlot;
+    if (engine.state && engine.activeSlot === targetSlot) {
       setupScreen.hidden = true;
       gameScreen.hidden = false;
       engine.setPaused(false);
+      syncRealmUi();
+      syncResumeButtons();
       return;
     }
-    if (engine.loadSavedGame()) {
+    if (engine.loadSavedGame(targetSlot)) {
+      pendingRealmUnlocks = [];
       setupScreen.hidden = true;
       gameScreen.hidden = false;
+      renderAllSaveSlotViews();
+      syncRealmUi();
+      syncResumeButtons();
     }
+  }
+
+  function resumeExistingJourney() {
+    resumeSlotById(getResumeTargetSlot());
   }
 
   btnContinueSave.addEventListener("click", resumeExistingJourney);
@@ -754,21 +1100,25 @@
   if (btnMobileResume) btnMobileResume.addEventListener("click", resumeExistingJourney);
   if (btnMobilePlayMain) {
     btnMobilePlayMain.addEventListener("click", () => {
-      if (manualQuestions.length > 0) {
-        launchGameWithDeck(AW.NoteAnalyzer.buildManualDeck(manualQuestions));
-      } else {
-        launchGameWithDeck(AW.NoteAnalyzer.buildBuiltinDeck());
-      }
+      const deck =
+        manualQuestions.length > 0
+          ? AW.NoteAnalyzer.buildManualDeck(manualQuestions)
+          : AW.NoteAnalyzer.buildBuiltinDeck();
+      tryLaunchInSelectedSlot(deck, "mobile");
     });
   }
 
-  function launchGameWithDeck(deck) {
+  function launchGameWithDeck(deck, slotId) {
+    const targetSlot = slotId || selectedSaveSlot || 1;
     engine.sound.init();
     pendingRealmUnlocks = [];
     if (realmLockHint) realmLockHint.hidden = true;
+    clearOverwriteArm();
+    selectedSaveSlot = targetSlot;
     setupScreen.hidden = true;
     gameScreen.hidden = false;
-    engine.startNewGame(deck);
+    engine.startNewGame(deck, targetSlot);
+    renderAllSaveSlotViews();
     syncRealmUi();
     syncResumeButtons();
   }
@@ -805,6 +1155,9 @@
       hudZoneName.textContent = zoneDef ? zoneDef.name : state.zone;
     }
     syncRealmUi();
+    if (hudSlotLabel) {
+      hudSlotLabel.textContent = `Slot ${engine.activeSlot}`;
+    }
 
     // Mastery
     const stats = engine.getMasteryStats();
@@ -832,10 +1185,14 @@
   btnOpenMap.addEventListener("click", () => openCodexModal("map"));
 
   btnNewNotes.addEventListener("click", () => {
+    engine.saveProgress();
     engine.setPaused(true);
     gameScreen.hidden = true;
     setupScreen.hidden = false;
     if (realmLockHint) realmLockHint.hidden = true;
+    clearOverwriteArm();
+    selectedSaveSlot = engine.activeSlot || 1;
+    renderAllSaveSlotViews();
     syncRealmUi();
     syncResumeButtons();
   });
@@ -2116,9 +2473,14 @@
   });
 
   btnVictoryNewNotes.addEventListener("click", () => {
+    engine.saveProgress();
     victoryModal.hidden = true;
     gameScreen.hidden = true;
     setupScreen.hidden = false;
+    clearOverwriteArm();
+    selectedSaveSlot = engine.activeSlot || 1;
+    renderAllSaveSlotViews();
+    syncRealmUi();
     syncResumeButtons();
   });
 
@@ -2208,6 +2570,14 @@
       } else if (!inInput && (e.code === "Enter" || e.code === "Space")) {
         if (!encNarrativeView.hidden) btnEncContinue.click();
         else if (!btnNextQuestion.hidden) btnNextQuestion.click();
+      }
+      return;
+    }
+
+    if (!slotsModal.hidden) {
+      const inSlotInput = document.activeElement && ["INPUT", "TEXTAREA"].includes(document.activeElement.tagName);
+      if (e.code === "Escape" && !inSlotInput) {
+        closeSlotsModal();
       }
       return;
     }
