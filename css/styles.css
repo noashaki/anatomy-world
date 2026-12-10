@@ -1946,19 +1946,59 @@ kbd {
 }
 
 .npc-portrait {
-  width: 58px;
-  height: 58px;
-  border-radius: 14px;
-  background: radial-gradient(circle at 50% 30%, rgba(230, 184, 92, 0.2), rgba(10, 16, 26, 0.9));
-  border: 1px solid var(--border-gold);
+  width: 62px;
+  height: 62px;
+  border-radius: 15px;
+  background: radial-gradient(circle at 50% 30%, rgba(230, 184, 92, 0.22), rgba(10, 16, 26, 0.92));
+  border: 1.5px solid var(--border-gold);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.npc-portrait svg {
+  width: 58px;
+  height: 58px;
+  display: block;
 }
 
 .enc-speaker-info {
   flex: 1;
+  min-width: 0;
+}
+
+.enc-speaker-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.enc-trait-pill {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+  background: rgba(230, 184, 92, 0.12);
+  border-color: rgba(230, 184, 92, 0.3);
+  color: #f3dfb3;
+}
+
+.shop-header-speaker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shop-pip-portrait {
+  width: 52px;
+  height: 52px;
+}
+
+.shop-pip-portrait svg {
+  width: 48px;
+  height: 48px;
 }
 
 .enc-speaker-info h3 {
@@ -2116,6 +2156,8 @@ kbd {
 .feedback-explanation {
   margin: 0;
   font-size: 0.89rem;
+  line-height: 1.48;
+  white-space: pre-line;
   color: #dce7ef;
 }
 
