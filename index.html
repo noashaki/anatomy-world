@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261209e" />
+  <link rel="stylesheet" href="css/styles.css?v=20261209f" />
 </head>
 <body>
   <!-- ================= SCREEN 1: QUESTIONS & DECK SETUP ================= -->
@@ -320,6 +320,13 @@
             <ul id="manual-q-list" class="deck-preview-list" style="max-height:155px; margin-bottom:12px"></ul>
           </div>
 
+          <div class="panel-head" style="margin-top:14px; margin-bottom:8px">
+            <h2>4. Save Slots</h2>
+            <span id="selected-slot-pill" class="pill pill-cyan">Slot 1 Selected</span>
+          </div>
+          <div id="save-slots-list" class="save-slots-list" role="list" aria-label="Save Slots"></div>
+          <p id="slot-overwrite-note" class="slot-overwrite-note" hidden></p>
+
           <div class="action-stack desktop-action-stack">
             <button id="btn-play-manual-only" type="button" class="btn-enter" style="margin-top:0" disabled>
               ✦ Start Playing with My Questions →
@@ -399,6 +406,7 @@
             <option value="bubblegum" disabled>🔒 Sky (33%)</option>
             <option value="ocean" disabled>🔒 Ocean (66%)</option>
           </select>
+          <button id="btn-open-slots" type="button" class="hud-btn" title="Save &amp; Switch Game Slots">💾 <span id="hud-slot-label" class="btn-label">Slot 1</span></button>
           <button id="btn-open-shop" type="button" class="hud-btn" title="Open Pip's Cosmetic &amp; Pet Shop (B)">🛍 <span class="btn-label">Shop</span></button>
           <button id="btn-open-codex" type="button" class="hud-btn" title="Open Anatomical Codex (C)">📖 <span class="btn-label">Codex</span></button>
           <button id="btn-open-map" type="button" class="hud-btn" title="Open World Map (M)">🗺 <span class="btn-label">Map</span></button>
@@ -596,6 +604,26 @@
     </div>
   </div>
 
+  <!-- ================= SAVE SLOTS MODAL (SCREEN 2) ================= -->
+  <div id="slots-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Save Slots">
+    <div class="codex-card">
+      <div class="codex-header">
+        <div>
+          <h2>💾 Save Slots</h2>
+          <p id="slots-modal-subtitle" class="muted">Your progress auto-saves as you play. Switch slots or rename games anytime.</p>
+        </div>
+        <button id="btn-close-slots" type="button" class="btn-icon-close" aria-label="Close Save Slots">✕</button>
+      </div>
+
+      <div class="slots-modal-bar">
+        <span id="slots-modal-status" class="pill pill-emerald">✓ Auto-saved to Slot 1</span>
+        <button id="btn-save-now" type="button" class="btn-primary" style="padding:7px 14px; font-size:0.84rem">💾 Save Now</button>
+      </div>
+
+      <div id="slots-modal-list" class="save-slots-list"></div>
+    </div>
+  </div>
+
   <!-- ================= PIP'S COSMETIC, PET & TROPHY SHOP MODAL ================= -->
   <div id="shop-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Merchant Pip's Boutique">
     <div class="codex-card shop-card">
@@ -634,12 +662,12 @@
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261209e"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261209e"></script>
-  <script defer src="js/ankiImporter.js?v=20261209e"></script>
-  <script defer src="js/worldData.js?v=20261209e"></script>
-  <script defer src="js/audio.js?v=20261209e"></script>
-  <script defer src="js/engine.js?v=20261209e"></script>
-  <script defer src="js/main.js?v=20261209e"></script>
+  <script defer src="js/fallbackBank.js?v=20261209f"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261209f"></script>
+  <script defer src="js/ankiImporter.js?v=20261209f"></script>
+  <script defer src="js/worldData.js?v=20261209f"></script>
+  <script defer src="js/audio.js?v=20261209f"></script>
+  <script defer src="js/engine.js?v=20261209f"></script>
+  <script defer src="js/main.js?v=20261209f"></script>
 </body>
 </html>
