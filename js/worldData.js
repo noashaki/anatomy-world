@@ -403,14 +403,47 @@
         preferredSystems: ["general", "skeletal", "circulatory", "nervous"],
         questionCount: 1,
         colors: { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" },
+        appearance: {
+          style: "elder",
+          hair: "#eef1f7",
+          hairStyle: "bun",
+          headwear: "circlet",
+          prop: "lantern_staff",
+          eyes: "kind",
+          build: "tall",
+          expression: "warm",
+          aura: "#ffd97a"
+        },
+        personality: {
+          trait: "🌙 Warm & Wise",
+          idleQuips: [
+            "The lantern remembers every name...",
+            "Ah, bright eyes! Come closer, dear.",
+            "No mist endures a curious heart."
+          ],
+          questionIntros: [
+            "Hold my lantern close, child—let its warm glow reveal this passage...",
+            "Take a gentle breath and listen to what the old Codex asks of you...",
+            "You already carry more wisdom than you think. Let's illuminate this card..."
+          ],
+          correctLines: [
+            "Oh, radiant work! I felt the mist pull back a whole league just now.",
+            "Spoken with true clarity, dear scholar! The Obelisk hums in approval.",
+            "Wonderful! Your mind shines brighter than any lantern I could craft."
+          ],
+          wrongLines: [
+            "No haste, dear one—even the oldest oak learns season by season. Mael will keep it safe for your next pass.",
+            "Mist only lingers where we haven't walked twice. You'll remember it warmly next time!"
+          ]
+        },
         greeting:
-          "Welcome, traveler. Mist has swallowed the Veiled Corpus since the Great Codex shattered. Answer one inscribed riddle to prove your sight, and I shall entrust you with the Lantern of Clarity.",
+          "Oh, bless the starlight—a traveler with bright eyes! Mist has blanketed our little island since the Great Codex shattered. Sit by my lantern for just one riddle, dear one, and I'll entrust you with the Lantern of Clarity.",
         rewardText:
-          "You received the Lantern of Clarity! Press [L] to brighten the mist, and use hints during encounters. Journey North to Osseon Ridge, East to Cardia Harbor, and West to Synapse Hollow to reclaim all three Seals of Mastery.",
+          "There it is—the Lantern of Clarity is yours! Press [L] whenever you want warm golden light, and wander North to Osseon Ridge, East to Cardia Harbor, and West to Synapse Hollow to reclaim all three Seals.",
         afterDone:
-          "The three Seals await in Osseon Ridge (North), Cardia Harbor (East), and Synapse Hollow (West). Return to me once all three shine in your HUD!",
+          "Take your time and enjoy every cottage, dear. The three Seals await in Osseon Ridge (North), Cardia Harbor (East), and Synapse Hollow (West)!",
         victorySpeech:
-          "By the restored Codex! All three Seals resonate as one—the fog lifts across the Veiled Corpus, and your anatomical mastery illuminates every village!"
+          "Oh, my heart—look at the sky! All three Seals sing in harmony, the fog has melted away, and the whole Veiled Corpus shines because of you!"
       },
       {
         id: "npc_apothecary_soren",
@@ -423,13 +456,47 @@
         questId: "quest_apothecary",
         preferredSystems: ["general", "respiratory", "circulatory"],
         questionCount: 2,
-        colors: { cloak: "#2c6b5a", trim: "#a8e0c5", skin: "#d9b796", hood: "#1f4f42" },
+        colors: { cloak: "#2c6b5a", trim: "#a8e0c5", skin: "#e5bfa0", hood: "#1f4f42" },
+        appearance: {
+          style: "apothecary",
+          hair: "#b8552a",
+          hairStyle: "wavy",
+          headwear: "herb_cap",
+          prop: "potion_flask",
+          freckles: true,
+          expression: "cheerful",
+          aura: "#57f2c8"
+        },
+        personality: {
+          trait: "🌿 Quirky Herbalist",
+          idleQuips: [
+            "Wait—was that sage or rosemary?",
+            "Ooh, it turned turquoise! Good sign!",
+            "Care for peppermint tea? Just brewed!"
+          ],
+          questionIntros: [
+            "Ooh, hold this flask for a second—wait, don't shake it! Help me check this card...",
+            "I spilled chamomile tea all over page twelve! Tell me you remember this one...",
+            "Let's see... pinch of thyme, dash of focus—ah! Here's the note I wanted to verify..."
+          ],
+          correctLines: [
+            "AHA! Yes!! Look at that—my flask stopped smoking AND turned emerald!",
+            "Spot on! You've got a sharper memory than my entire herb cabinet!",
+            "Brilliant! Remind me to name a peppermint tonic after you!"
+          ],
+          wrongLines: [
+            "Whoopsie! Don't sweat it—I once mixed up cinnamon and cayenne in a cough syrup. Let's steep on this one a bit longer!",
+            "Haha, tricky little leaf, that one! Mael will tuck it in the review jar for later."
+          ]
+        },
         greeting:
-          "The fog leaves our villagers weary and confused. Help me verify two entries from my anatomy ledger, and I'll brew fresh Hint Elixirs for your journey.",
+          "Oh! Careful—don't step on the dried lavender! This fog has everyone sneezing and mixing up their notes. Help me double-check a few entries from my tea-stained ledger, and I'll cork you fresh Hint Elixirs!",
+        repeatGreeting:
+          "Back for another herbal study brew? Lovely! My kettle's whistling and I've got more unmastered cards steeping right here!",
         rewardText:
-          "Splendid work! You gained +2 Hint Elixirs to help with the shrines ahead.",
+          "Fizzing perfection!! Take +2 Hint Elixirs—freshly bottled and guaranteed only 4% spicy!",
         afterDone:
-          "Stop by anytime you run low on Hint Elixirs—I'll always top up your Lantern Hints for the road ahead!"
+          "Pop back anytime you want tea or a Hint Elixir top-up—my cauldron's always warm!"
       },
       {
         id: "npc_archivist_mael",
@@ -442,11 +509,44 @@
         questId: null,
         preferredSystems: ["general"],
         questionCount: 0,
-        colors: { cloak: "#2c4c6b", trim: "#67d8d0", skin: "#e2c2a3", hood: "#1e3750" },
+        colors: { cloak: "#2c4c6b", trim: "#67d8d0", skin: "#e6c6a8", hood: "#1e3750" },
+        appearance: {
+          style: "scholar",
+          hair: "#2b201c",
+          hairStyle: "curly",
+          headwear: "none",
+          glasses: "round",
+          scarf: "#67d8d0",
+          prop: "tome",
+          build: "slim",
+          expression: "eager"
+        },
+        personality: {
+          trait: "📚 Excitable Bookworm",
+          idleQuips: [
+            "Ooh! Cross-referenced AND color-coded!",
+            "A tricky card is a rare collector's gem!",
+            "Wait—where did I put my bookmark?"
+          ],
+          questionIntros: [
+            "*pushes up spectacles* Ooh, ooh! This card is one of my absolute favorites—take a look!",
+            "Flipping to tab 4B! Let's see if we can cross this gem off the review ledger forever!",
+            "Aha! Found the sticky note! Ready to give this concept another victorious pass?"
+          ],
+          correctLines: [
+            "YES!! *scribbles furiously* Crossed off in gold ink! What a comeback!",
+            "Oh, magnificent recall! My librarian heart is doing cartwheels!",
+            "Checked, stamped, and MASTERED! That deserves a fresh bookmark!"
+          ],
+          wrongLines: [
+            "Ooh, stubborn little footnote! No problem at all—I'll put a shiny turquoise tab on it so we nail it next round!",
+            "Totally fine! Spaced repetition is literally how legends are made. Keeping this one warm in my satchel!"
+          ]
+        },
         greeting:
-          "I gather every fragment that slipped through your fingers. Whenever a riddle stumps you anywhere on the island, come speak with me to review and master it.",
+          "Oh! Hello!! *drops three scrolls and catches two* I'm Mael! Every time a tricky card slips past you anywhere on the island, I scoop it up, alphabetize it, and save it so you can conquer it cleanly!",
         afterDone:
-          "Your review ledger is spotless for now! Explore the villages and shrines, and return if any tricky concept needs another pass."
+          "WHOA—your review ledger is completely spotless!! Every tab cleared! Go explore, and toss any sneaky cards my way later!"
       }
     ],
 
@@ -462,13 +562,48 @@
         questId: "quest_osseon_arch",
         preferredSystems: ["skeletal", "muscular"],
         questionCount: 2,
-        colors: { cloak: "#6b6559", trim: "#e6dcc8", skin: "#d4ae8a", hood: "#4f4a41" },
+        colors: { cloak: "#5c574d", trim: "#e6dcc8", skin: "#d4ae8a", hood: "#444038" },
+        appearance: {
+          style: "mason",
+          hair: "#7a6e65",
+          hairStyle: "short",
+          headwear: "bandana",
+          beard: "braided",
+          eyebrows: "bushy",
+          prop: "mallet",
+          build: "broad",
+          expression: "gruff"
+        },
+        personality: {
+          trait: "🪨 Gruff Softie",
+          idleQuips: [
+            "Solid bones, solid bridges. Hmph!",
+            "Good posture, kid. Keep it up.",
+            "Granite takes patience—so does study."
+          ],
+          questionIntros: [
+            "Hmph. Plant your boots and square your shoulders—let's test your load-bearing facts.",
+            "Chisel's sharp, mortar's wet. Show me if this keystone holds up...",
+            "No shortcuts on stone OR anatomy. Walk me through this one, kid."
+          ],
+          correctLines: [
+            "HA! Solid as bedrock! ...Not that I'm bragging about you or anything. Good work.",
+            "Now THAT'S a load-bearing answer! Clean strike, kid!",
+            "Hmph—not a single crack in that recall. Proud of ya."
+          ],
+          wrongLines: [
+            "Bah, chipped a corner—happens to every apprentice! Dust it off and we'll square the block next time.",
+            "Little wobbly on that joint, eh? Good thing we caught it before laying the arch! Keep swinging."
+          ]
+        },
         greeting:
-          "The limestone arches of Osseon Ridge mirror the living skeleton. Answer two structural riddles so I can seal the cracked bridge piers!",
+          "Hmph! Look who braved the ridge wind. Name's Orin. Limestone arches and living skeletons obey the same law—get one keystone wrong and the whole bridge groans! Lend me a sharp brain on these cards, kid.",
+        repeatGreeting:
+          "Back for more heavy lifting, eh? Good grit! Still got plenty of stone tablets left to inspect up here on the Ridge.",
         rewardText:
-          "The bridge holds firm! Take this Hint Elixir (+1 Hint) and seek the Guardian of Structure atop the northern shrine.",
+          "HA! That bridge could hold a mammoth now! Here—take this Hint Elixir (+1 Hint). Don't tell Lyra I gave you the good flask.",
         afterDone:
-          "Every pillar along the Ridge stands taller thanks to your knowledge. The Shrine Guardian waits just north of here."
+          "Every arch on Osseon Ridge stands proud because of you, kid. Go show that Shrine Guardian what you're made of!"
       },
       {
         id: "npc_scribe_lyra",
@@ -481,13 +616,47 @@
         questId: "quest_osseon_scribe",
         preferredSystems: ["muscular", "skeletal"],
         questionCount: 2,
-        colors: { cloak: "#7a533c", trim: "#f0cfa0", skin: "#e4c5a8", hood: "#5c3d2b" },
+        colors: { cloak: "#7a4434", trim: "#f5d393", skin: "#e8c8ad", hood: "#592f23" },
+        appearance: {
+          style: "scribe",
+          hair: "#1e1a24",
+          hairStyle: "ponytail",
+          headwear: "hairpin",
+          prop: "quill",
+          inkSmudge: true,
+          build: "slim",
+          expression: "dramatic"
+        },
+        personality: {
+          trait: "🪶 Dramatic Perfectionist",
+          idleQuips: [
+            "Exquisite symmetry! Pure poetry!",
+            "Mind the ink—history is watching!",
+            "Ah, my favorite muse returns!"
+          ],
+          questionIntros: [
+            "*flourishes golden quill* Observe the drama! The elegance! Now unveil this card's secret...",
+            "Do NOT rush art, darling—read every syllable of this tablet with flair!",
+            "Ah, a divine anatomical flourish awaits us! Pray, illuminate this entry..."
+          ],
+          correctLines: [
+            "BRAVO!! *chef's kiss* Utter perfection—I am inscribing your triumph in gold leaf!",
+            "Magnifique!! Every syllable landed like a symphony! Truly inspired!",
+            "Oh, SWOON—that precision! Orin could never appreciate such refined recall!"
+          ],
+          wrongLines: [
+            "*gasps dramatically* A mere smudge on the vellum! We shall blot it with grace and triumph on the encore!",
+            "Ah, tragedy—yet every masterpiece requires a second draft! Mael shall guard this sketch for you."
+          ]
+        },
         greeting:
-          "Bones alone cannot move without tension and leverage. Decipher these two tablets of bone and muscle with me.",
+          "Oh, thank goodness—someone with taste! Orin thinks everything is just rocks and hammers, when anatomy is PURE SCULPTURE and LEVERAGE! Come, darling—let us decipher these tablets together with style.",
+        repeatGreeting:
+          "An encore?! Oh, I simply ADORE your dedication! My golden quill is freshly dipped—let us master more tablets!",
         rewardText:
-          "The tablets glow with forgotten ink! You gained +1 Hint Elixir for your Codex journey.",
+          "Exquisite! Simply breathtaking!! Accept this Hint Elixir (+1 Hint)—worthy of a grand scholar!",
         afterDone:
-          "Your Codex notes match the carvings of Osseon Ridge word for word."
+          "Your Codex reads like high poetry now, darling. Every chisel mark on the Ridge applauds you!"
       },
       {
         id: "npc_shrine_osseon",
@@ -503,12 +672,41 @@
         preferredSystems: ["skeletal", "muscular"],
         questionCount: 3,
         colors: { cloak: "#c7bfb0", trim: "#f5d782", skin: "#2b303a", hood: "#8f887a" },
+        appearance: {
+          style: "guardian_structure",
+          headwear: "bone_helm",
+          prop: "rune_shield",
+          hover: true,
+          build: "tall",
+          aura: "#f5d782"
+        },
+        personality: {
+          trait: "🦴 Stoic & Honorable",
+          idleQuips: [
+            "Stand firm. Prove your foundation.",
+            "Only true form endures the gale."
+          ],
+          questionIntros: [
+            "Hold your stance, seeker. Let the stone weigh your knowledge...",
+            "Steel and marrow alike are tested under pressure. Answer truly...",
+            "My shield yields only to unshakable certainty. Speak."
+          ],
+          correctLines: [
+            "A clean, resolute strike! My arcane shield fractures under your precision.",
+            "Unwavering. You honor the discipline of Osseon Ridge.",
+            "Well struck, challenger. Your foundation holds firm!"
+          ],
+          wrongLines: [
+            "The shield absorbs the blow—yet there is no dishonor in testing your footing. Return sharper.",
+            "A slight tremor in your stance. Study the Codex and strike anew."
+          ]
+        },
         greeting:
-          "Halt, seeker of form. Before the Seal of Structure is yours, endure three trials of framework and motion.",
+          "Halt, seeker of form. I am the Guardian of Structure. Step upon the pale stone and prove your mastery of Osseon Ridge!",
         rewardText:
-          "You have claimed the SEAL OF STRUCTURE! A wave of pale golden light pushes back the fog over Osseon Ridge.",
+          "My shield bows before your mastery! You have claimed the SEAL OF STRUCTURE—pale golden light sweeps across Osseon Ridge!",
         afterDone:
-          "The Seal of Structure shines in your keeping. Carry its steadiness to the other shrines."
+          "I salute you, Master of Structure. Carry the steadiness of Osseon to the remaining shrines."
       }
     ],
 
@@ -525,12 +723,47 @@
         preferredSystems: ["circulatory", "respiratory"],
         questionCount: 2,
         colors: { cloak: "#7a2634", trim: "#f0a06c", skin: "#cfa784", hood: "#591b25" },
+        appearance: {
+          style: "captain",
+          hair: "#3d3c42",
+          hairStyle: "short",
+          headwear: "tricorn",
+          beard: "scruffy",
+          eyepatch: true,
+          prop: "spyglass",
+          build: "broad",
+          expression: "smirk"
+        },
+        personality: {
+          trait: "⚓ Boisterous Sea Captain",
+          idleQuips: [
+            "Ahoy! High tide in the aorta!",
+            "Steady on the helm, scholar!",
+            "Har! Fair winds and open valves!"
+          ],
+          questionIntros: [
+            "Ahoy! Eye to the spyglass, matey—tell me how these currents run!",
+            "Batten the hatches! Here comes a rolling swell of a question...",
+            "Har! Let's see if you've got sea legs for this harbor entry!"
+          ],
+          correctLines: [
+            "HAR!! Dead on course! Full steam ahead through the valves!",
+            "By the crimson tides, THAT'S the spirit! You navigate like an admiral!",
+            "Splendid seamanship, matey! Not a single backflow on your watch!"
+          ],
+          wrongLines: [
+            "Whoa there—clipped a sandbar! No harm done, matey; chart it in Mael's logbook and sail right over it next tide!",
+            "Har, stormy waters on that one! Even old Corvus drops an anchor now and then."
+          ]
+        },
         greeting:
-          "The crimson locks of Cardia Harbor have lost their rhythm. Answer two questions of current and pressure to restart the tide.",
+          "AHOY there, scholar! Welcome to Cardia Harbor! The crimson sluice locks have lost their rhythm and the boats are bobbing sideways. Help an old sea dog crack these harbor riddles and get the tide pumping again!",
+        repeatGreeting:
+          "HAR! Back on deck so soon?! Grab a rope, matey—we've still got fresh harbor cards waiting for a steady hand!",
         rewardText:
-          "Hear that steady pulse? The canals flow again! Take +1 Hint Elixir before facing the Shrine of Flow across the boardwalk.",
+          "LISTEN TO THAT LUB-DUB!! The canals are roaring back to life! Take +1 Hint Elixir—finest ration in the port!",
         afterDone:
-          "The harbor lanterns burn bright and steady. Cross east across the boardwalk to challenge the Guardian of Flow."
+          "Fair winds and booming tides, matey! March east across the boardwalk and give the Guardian of Flow a proper salute!"
       },
       {
         id: "npc_pulse_talia",
@@ -543,13 +776,45 @@
         questId: "quest_cardia_breath",
         preferredSystems: ["respiratory", "circulatory"],
         questionCount: 2,
-        colors: { cloak: "#2d5d73", trim: "#9fd8f0", skin: "#e0bfa1", hood: "#1f4252" },
+        colors: { cloak: "#2d5d73", trim: "#9fd8f0", skin: "#9e6b4a", hood: "#1f4252" },
+        appearance: {
+          style: "medic",
+          hair: "#211613",
+          hairStyle: "braid",
+          headwear: "headband",
+          prop: "stethoscope",
+          expression: "gentle"
+        },
+        personality: {
+          trait: "🩺 Calm & Encouraging",
+          idleQuips: [
+            "Deep breath in... and slow exhale.",
+            "Vitals looking strong today!",
+            "Take your time—clarity beats rush."
+          ],
+          questionIntros: [
+            "Take an easy breath—there's no rush at all. Let's look over this clinical note together...",
+            "Steady pulse, clear mind. Walk me through what you remember here...",
+            "You're doing wonderfully. Let's check the next reading on my clipboard..."
+          ],
+          correctLines: [
+            "Textbook precision—clear, calm, and confident! Your study vitals are 10/10.",
+            "Beautifully recalled! You made that look effortless.",
+            "Spot-on! Every patient in Cardia Harbor would trust you in a heartbeat."
+          ],
+          wrongLines: [
+            "That's completely okay—take a breath and notice the key detail. Next time you see this card, it'll click right away.",
+            "Good effort! Catching tricky spots now is the healthiest way to study. We've logged it gently for review."
+          ]
+        },
         greeting:
-          "Flow means nothing without the breath that fills it. Help me test two passages on oxygen and circulation.",
+          "Hello there—catching your breath after crossing the bridge? I'm Talia, the harbor medic. Corvus makes enough noise for three ships, so let's take a calm, steady look at a few study cards together.",
+        repeatGreeting:
+          "Welcome back! Feeling rested and sharp? I have another calm round of cards ready whenever you are.",
         rewardText:
-          "Clear lungs and steady rhythm! You received +1 Hint Elixir for the harbor shrine.",
+          "Clear lungs and a steady rhythm! Here is +1 Hint Elixir—keep pacing yourself, you're doing amazingly.",
         afterDone:
-          "Every boat in Cardia Harbor breathes easier now."
+          "The whole harbor is breathing easier thanks to you. Stop by my clinic anytime you need a breather!"
       },
       {
         id: "npc_shrine_cardia",
@@ -565,12 +830,41 @@
         preferredSystems: ["circulatory", "respiratory"],
         questionCount: 3,
         colors: { cloak: "#a82d40", trim: "#ffd27a", skin: "#2b1620", hood: "#781d2c" },
+        appearance: {
+          style: "guardian_flow",
+          headwear: "coral_crown",
+          prop: "trident",
+          hover: true,
+          build: "tall",
+          aura: "#ff7a8a"
+        },
+        personality: {
+          trait: "❤️ Fierce & Passionate",
+          idleQuips: [
+            "Feel the beat! Never let the current stall!",
+            "Bring me rhythm and fire, challenger!"
+          ],
+          questionIntros: [
+            "Can you feel the pulse rising?! Match its cadence and answer!",
+            "Like blood rushing through living vessels—strike with conviction!",
+            "The tide surges! Show me the fire of your knowledge!"
+          ],
+          correctLines: [
+            "YES!! What momentum! My crimson barrier trembles before your surge!",
+            "Electric rhythm!! You flow through these trials like a roaring river!",
+            "Magnificent pulse! Keep that unstoppable streak alive!"
+          ],
+          wrongLines: [
+            "A brief eddy in the current—breathe deep, feel the beat, and surge right back!",
+            "The tide pushes back! Regroup and return with twice the fire!"
+          ]
+        },
         greeting:
-          "Approach the tidal altar, traveler. Answer three trials of circulation and breath to claim the Seal of Flow.",
+          "Step onto the tidal altar, challenger! I am the Guardian of Flow—show me the rhythm and fire of your Cardia mastery!",
         rewardText:
-          "You have claimed the SEAL OF FLOW! Crimson warmth ripples across the harbor, dissolving the chill mist.",
+          "UNSTOPPABLE!! You have claimed the SEAL OF FLOW! Crimson warmth surges across the harbor, melting the fog away!",
         afterDone:
-          "The Seal of Flow pulses within your Codex. May your path stay unobstructed."
+          "The Seal of Flow beats proudly within your Codex! Carry that unstoppable pulse onward!"
       }
     ],
 
@@ -586,13 +880,48 @@
         questId: "quest_synapse_mist",
         preferredSystems: ["nervous", "general"],
         questionCount: 2,
-        colors: { cloak: "#205963", trim: "#67f0e6", skin: "#d9c2b2", hood: "#143d45" },
+        colors: { cloak: "#205963", trim: "#67f0e6", skin: "#dfd0dc", hood: "#143d45" },
+        appearance: {
+          style: "seer",
+          hair: "#c5d9f5",
+          hairStyle: "long_flowing",
+          headwear: "moon_veil",
+          thirdEye: "#67f7ff",
+          prop: "orb",
+          hover: true,
+          expression: "mysterious",
+          aura: "#67f7ff"
+        },
+        personality: {
+          trait: "🔮 Cryptic & Playful",
+          idleQuips: [
+            "Ooh... I heard a synapse sparkle...",
+            "The moss already whispered your name.",
+            "Mmm—such a deliciously curious mind!"
+          ],
+          questionIntros: [
+            "*orb flickers cyan* Ooh, look inside the glow—your neurons already know this whisper...",
+            "Shhh... hear that tingle in the glowing roots? Tell me what signal just fired...",
+            "Hehe, let's peek behind the twilight veil! What lurks inside this card?"
+          ],
+          correctLines: [
+            "Ooh!! *giggles as orb flares* Pure starlight! Your synapses just lit up the whole forest!",
+            "Aha! Just as the moss foretold—razor-sharp mind you've got there!",
+            "ZAP! Instant transmission! Not even twilight fog can hide an answer from you!"
+          ],
+          wrongLines: [
+            "Mmm—static on the line! Hehe, don't worry, the pathway gets twice as strong once we rewire it!",
+            "A sneaky shadow slipped past the orb! Let Mael hold its echo until it shines bright."
+          ]
+        },
         greeting:
-          "Signals dart beneath the moss like lightning in fog. Answer two riddles of mind and nerve to illuminate the Hollow.",
+          "Ooh—hello, bright spark! I felt your footsteps tingling through the glowing moss three minutes ago. I'm Nyx. Care to tune a few electric whispers with me and wake up the Hollow?",
+        repeatGreeting:
+          "Hehe, drawn back to the glowing roots already? My crystal orb is humming with more cards—let's light them up!",
         rewardText:
-          "The bioluminescent roots flare brighter! Take +1 Hint Elixir and walk north to the Sanctum of Signal.",
+          "Ooh, look at the canopy glow!! Take this shimmering Hint Elixir (+1 Hint)—crafted from pure twilight Dew!",
         afterDone:
-          "Listen closely—every root in Synapse Hollow hums in harmony now."
+          "Listen closely... every glowing root in Synapse Hollow hums your name now. Hehe!"
       },
       {
         id: "npc_whisper_stone",
@@ -627,12 +956,41 @@
         preferredSystems: ["nervous", "general"],
         questionCount: 3,
         colors: { cloak: "#29858c", trim: "#a8fff8", skin: "#12242e", hood: "#195c63" },
+        appearance: {
+          style: "guardian_signal",
+          headwear: "lightning_crown",
+          prop: "spark_orb",
+          hover: true,
+          build: "tall",
+          aura: "#7cf7ff"
+        },
+        personality: {
+          trait: "⚡ Analytical & Electric",
+          idleQuips: [
+            "Synapses primed. Ready to fire?",
+            "Clarity at the speed of thought!"
+          ],
+          questionIntros: [
+            "Circuit open. Transmit the exact answer without hesitation...",
+            "Action potential rising! Prove the speed and clarity of your recall...",
+            "Evaluating neural precision. Decode this passage now!"
+          ],
+          correctLines: [
+            "CRISP! Instantaneous conduction—my energy barrier cracks wide open!",
+            "Optimal signal! Zero latency, total accuracy!",
+            "Brilliant discharge! Your mastery illuminates the Sanctum!"
+          ],
+          wrongLines: [
+            "Signal attenuated—recalibrate and re-fire. Precision comes with every rep.",
+            "Minor interference detected. Review the trace and strike cleanly next cycle."
+          ]
+        },
         greeting:
-          "You have reached the Sanctum of Signal. Pass three trials of nerve and thought to earn the Seal of Signal.",
+          "Welcome to the Sanctum of Signal, scholar. I am the Guardian of Signal—let us test the speed and clarity of your mind!",
         rewardText:
-          "You have claimed the SEAL OF SIGNAL! Pure cyan starlight pierces the canopy of Synapse Hollow.",
+          "TOTAL CONDUCTION!! You have claimed the SEAL OF SIGNAL! Pure cyan starlight pierces the canopy of Synapse Hollow!",
         afterDone:
-          "The Seal of Signal resonates clearly. Return to Elder Veyra once all three Seals are yours."
+          "The Seal of Signal resonates at peak clarity. Return to Elder Veyra once all three Seals shine!"
       }
     ],
 
@@ -650,8 +1008,40 @@
         preferredSystems: ["general"],
         questionCount: 0,
         colors: { cloak: "#3f2e75", trim: "#ffe58a", skin: "#f0d9c5", hood: "#271b52" },
+        appearance: {
+          style: "oracle",
+          hair: "#f7f4ff",
+          hairStyle: "long_flowing",
+          headwear: "star_halo",
+          prop: "astrolabe",
+          hover: true,
+          expression: "serene",
+          aura: "#ffe58a"
+        },
+        personality: {
+          trait: "✨ Serene & Dreamy",
+          idleQuips: [
+            "Every mastered card lights a new star...",
+            "Welcome home, luminary.",
+            "The constellations sing your progress."
+          ],
+          questionIntros: [
+            "Gaze into the astrolabe, luminary... let this constellation reveal its meaning.",
+            "Beneath the quiet starlight, every detail becomes effortless to recall...",
+            "A shimmering star-card drifts into your hands..."
+          ],
+          correctLines: [
+            "Sublime... another star ignites across the Sanctuary dome!",
+            "Graceful and luminous—true mastery wears you effortlessly.",
+            "The cosmos applauds your clarity!"
+          ],
+          wrongLines: [
+            "Even distant stars flicker before blazing bright. Let this card rest gently until its turn.",
+            "Peace, luminary—every glimpse brings the constellation into sharper focus."
+          ]
+        },
         greeting:
-          "Welcome to the Starlight Sanctuary, radiant scholar! Ready for an advanced starlight study batch?",
+          "Welcome beneath the quiet stars, luminary. Only truly devoted scholars discover this hidden garden. Shall we polish a starlit batch of cards together?",
         rewardText:
           "Your mastery shines brighter than the constellations!",
         afterDone:
@@ -691,11 +1081,29 @@
         questId: null,
         preferredSystems: ["general"],
         questionCount: 0,
-        colors: { cloak: "#944278", trim: "#ffd970", skin: "#ebd0b5", hood: "#6e2c58" },
+        colors: { cloak: "#944278", trim: "#ffd970", skin: "#f0d3b8", hood: "#6e2c58" },
+        appearance: {
+          style: "merchant",
+          hair: "#f2c14e",
+          hairStyle: "swoop",
+          headwear: "feathered_beret",
+          prop: "coin_pouch",
+          cheeks: true,
+          build: "petite",
+          expression: "grin"
+        },
+        personality: {
+          trait: "🪙 Fast-Talking Showman",
+          idleQuips: [
+            "Fresh cloaks! Fluffy pets! Step right up!",
+            "Got coins jingling in your pocket?",
+            "You'd look ICONIC in a wizard hat!"
+          ]
+        },
         greeting:
-          "Step right up! Trade the Gold Coins you earn from mastering flashcards for new cloaks, hats, floating pet companions, and Trophy Hall upgrades!",
+          "WELCOME, superstar!! Trade those shiny Gold Coins you've earned for velvet cloaks, jaunty hats, floating pet buddies, and Trophy Hall showstoppers!",
         afterDone:
-          "Looking sharp, scholar! Come back whenever you have more coins to spend."
+          "Ooh, looking FABULOUS, pal! Come strut back whenever you've got more coins!"
       }
     ],
 
@@ -752,13 +1160,48 @@
         questId: null,
         preferredSystems: ["skeletal", "muscular"],
         questionCount: 2,
-        colors: { cloak: "#6b5a4a", trim: "#f0cfa0", skin: "#e0be9c", hood: "#4f4135" },
+        colors: { cloak: "#78624b", trim: "#f0cfa0", skin: "#e6c3a1", hood: "#594736" },
+        appearance: {
+          style: "apprentice",
+          hair: "#6b3e26",
+          hairStyle: "spiky",
+          headwear: "cap",
+          prop: "chisel",
+          freckles: true,
+          cheeks: true,
+          build: "petite",
+          expression: "excited"
+        },
+        personality: {
+          trait: "🔨 Eager & Clumsy",
+          idleQuips: [
+            "Whoops—dropped my chisel again!",
+            "Whoa, you're the legendary scholar?!",
+            "Master Orin says I'm almost ready!"
+          ],
+          questionIntros: [
+            "Ooh, ooh—I stared at this one for twenty minutes! Can you show me how it works?!",
+            "*nearly knocks over inkpot* Caught it! Okay, check out this tricky card Master Orin gave me...",
+            "Whoa, you're seriously good at this! Help me crack this next one too?"
+          ],
+          correctLines: [
+            "WHOA!! No way—you nailed it in two seconds!! Teach me your ways!!",
+            "OH!! NOW it clicks!! Haha, you make this look SO easy!",
+            "BOOM!! Master Orin's jaw is gonna hit the floor when I tell him!"
+          ],
+          wrongLines: [
+            "Hey, don't feel bad—that one totally stumped me too! We'll conquer it together next round!",
+            "Whoa, sneaky question, right?! At least now neither of us will fall for it again!"
+          ]
+        },
         greeting:
-          "Oh—welcome in out of the ridge wind! Master Orin left me two tricky anatomy questions to study. Want to solve them together?",
+          "WHOA—hi!! Come in out of the freezing wind! *accidentally kicks a pebble across the rug* I'm Kael, Master Orin's apprentice! He left me a stack of anatomy cards and I'm totally stuck—wanna study them together?!",
+        repeatGreeting:
+          "YES!! You're back!! I made hot cocoa by the fireplace—wanna tackle another batch of Ridge cards with me?!",
         rewardText:
-          "That makes total sense now! Here, take my spare Hint Elixir (+1 Hint)!",
+          "OH MAN, that makes TOTAL sense now!! Here—take my spare Hint Elixir (+1 Hint), you're the best!!",
         afterDone:
-          "Thanks for stopping by the workshop! Stay warm by the hearth as long as you like."
+          "Thanks a million for hanging out in the workshop! Warm up by the hearth anytime you like!"
       }
     ],
 
@@ -796,13 +1239,46 @@
         questId: null,
         preferredSystems: ["circulatory", "respiratory"],
         questionCount: 2,
-        colors: { cloak: "#354b75", trim: "#f2b872", skin: "#e6c3a5", hood: "#233352" },
+        colors: { cloak: "#354b75", trim: "#f2b872", skin: "#e8c4a6", hood: "#233352" },
+        appearance: {
+          style: "navigator",
+          hair: "#9e3b24",
+          hairStyle: "bob",
+          headwear: "goggles",
+          scarf: "#f2b872",
+          prop: "compass",
+          expression: "confident"
+        },
+        personality: {
+          trait: "🧭 Sharp Adventurer",
+          idleQuips: [
+            "Three degrees starboard—aha, found it!",
+            "No uncharted waters on my watch!",
+            "Compass says adventure is East!"
+          ],
+          questionIntros: [
+            "*taps brass compass* Bearings locked! Let's verify this coordinate on the chart...",
+            "Quick check, explorer—which route does this anatomical current follow?",
+            "Chart's spread wide on the table! Plot the exact answer for me..."
+          ],
+          correctLines: [
+            "TRUE NORTH!! Pinpoint accuracy—charted and verified!",
+            "Bullseye! You've got an explorer's instinct for detail!",
+            "Logged in crimson ink! That route is crystal clear now!"
+          ],
+          wrongLines: [
+            "Just a few degrees off-bearing! Good thing we double-checked—mark that buoy for the next voyage!",
+            "Tricky shoal right there! Now it's on your radar—you'll breeze past it next time."
+          ]
+        },
         greeting:
-          "Come in, traveler! I'm mapping the harbor's crimson currents. Help me double-check two entries from my deck?",
+          "Hey there, explorer—pull up a stool! *flips brass goggles onto her forehead* I'm Mira, chief cartographer of Cardia Harbor. Corvus shouts directions, I draw the maps that actually work! Help me verify a few entries?",
+        repeatGreeting:
+          "Compass pointing straight back to the Chart House, eh? Love it! Got fresh coordinates ready to plot!",
         rewardText:
-          "Smooth sailing! Take +1 Hint Elixir to guide you across the harbor boardwalk.",
+          "Smooth sailing and razor-sharp bearings! Take +1 Hint Elixir for the harbor crossing!",
         afterDone:
-          "My charts are accurate down to the last capillary thanks to your help!"
+          "Every channel on my map is accurate down to the last capillary thanks to you!"
       }
     ],
 
