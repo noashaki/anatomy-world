@@ -89,6 +89,7 @@
   const encounterCard = encounterModal.querySelector(".encounter-card");
   const encPortrait = document.getElementById("enc-portrait");
   const encNpcName = document.getElementById("enc-npc-name");
+  const encNpcTrait = document.getElementById("enc-npc-trait");
   const encNpcTitle = document.getElementById("enc-npc-title");
   const encTimerPill = document.getElementById("enc-timer-pill");
   const encProgressPill = document.getElementById("enc-progress-pill");
@@ -159,6 +160,8 @@
 
   // DOM Elements — Shop Modal
   const shopModal = document.getElementById("shop-modal");
+  const shopPipPortrait = document.getElementById("shop-pip-portrait");
+  const shopSubtitle = document.getElementById("shop-subtitle");
   const shopCoinsPill = document.getElementById("shop-coins-pill");
   const shopFeedback = document.getElementById("shop-feedback");
   const shopItemsGrid = document.getElementById("shop-items-grid");
@@ -1197,39 +1200,242 @@
     syncResumeButtons();
   });
 
-  // ================= PORTRAIT GENERATOR =================
+  // ================= PORTRAIT GENERATOR & PERSONALITY HELPERS =================
+  function pickNpcLine(npc, listKey, indexHint) {
+    const list = npc && npc.personality && npc.personality[listKey];
+    if (!Array.isArray(list) || list.length === 0) return null;
+    const idx = Number.isFinite(indexHint) ? Math.abs(indexHint) % list.length : Math.floor(Math.random() * list.length);
+    return list[idx];
+  }
+
+  function setEncounterTrait(npc) {
+    if (!encNpcTrait) return;
+    const trait = npc && npc.personality && npc.personality.trait;
+    if (trait) {
+      encNpcTrait.textContent = trait;
+      encNpcTrait.hidden = false;
+    } else {
+      encNpcTrait.textContent = "";
+      encNpcTrait.hidden = true;
+    }
+  }
+
   function buildNpcPortraitSvg(npc) {
-    const c = npc.colors || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
-    if (npc.role === "lightning") {
-      return `<svg viewBox="0 0 64 64" width="48" height="48">
-        <rect x="14" y="12" width="36" height="42" rx="8" fill="#6b4514" stroke="#ffdd57" stroke-width="2.5"/>
-        <polygon points="35,16 22,34 32,34 28,49 43,29 33,29" fill="#fff199"/>
-      </svg>`;
+    const c = (npc && npc.colors) || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
+    const app = npc && npc.appearance;
+
+    if (!app) {
+      if (npc.role === "lightning") {
+        return `<svg viewBox="0 0 64 64" width="58" height="58">
+          <rect x="14" y="12" width="36" height="42" rx="8" fill="#6b4514" stroke="#ffdd57" stroke-width="2.5"/>
+          <polygon points="35,16 22,34 32,34 28,49 43,29 33,29" fill="#fff199"/>
+        </svg>`;
+      }
+      if (npc.role === "lectern") {
+        return `<svg viewBox="0 0 64 64" width="58" height="58">
+          <rect x="26" y="34" width="12" height="22" rx="2" fill="#5c3b20"/>
+          <rect x="16" y="52" width="32" height="6" rx="2" fill="#472d1b"/>
+          <rect x="10" y="14" width="44" height="24" rx="5" fill="#7a502d" stroke="${c.trim}" stroke-width="2"/>
+          <rect x="14" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
+          <rect x="33" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
+        </svg>`;
+      }
+      if (npc.role === "relic") {
+        return `<svg viewBox="0 0 64 64" width="58" height="58">
+          <polygon points="32,6 50,54 14,54" fill="${c.cloak}" stroke="${c.trim}" stroke-width="2.5"/>
+          <line x1="32" y1="18" x2="32" y2="44" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
+          <line x1="22" y1="30" x2="42" y2="30" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
+        </svg>`;
+      }
     }
-    if (npc.role === "lectern") {
-      return `<svg viewBox="0 0 64 64" width="48" height="48">
-        <rect x="26" y="34" width="12" height="22" rx="2" fill="#5c3b20"/>
-        <rect x="16" y="52" width="32" height="6" rx="2" fill="#472d1b"/>
-        <rect x="10" y="14" width="44" height="24" rx="5" fill="#7a502d" stroke="${c.trim}" stroke-width="2"/>
-        <rect x="14" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
-        <rect x="33" y="18" width="17" height="16" rx="2" fill="#fff5d6"/>
-      </svg>`;
+
+    const isGuardian = npc.role === "guardian";
+    const auraColor = (app && app.aura) || c.trim;
+    const bodyFill = app && app.style === "medic" ? "#edf5f8" : c.cloak;
+    const isBroad = app && app.build === "broad";
+    const shoulderLeft = isBroad ? 13 : 16;
+    const shoulderRight = isBroad ? 51 : 48;
+
+    let backHair = "";
+    if (app && app.hair) {
+      if (app.hairStyle === "long_flowing") {
+        backHair = `<ellipse cx="32" cy="41" rx="18" ry="20" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "ponytail") {
+        backHair = `<ellipse cx="47" cy="24" rx="7" ry="12" transform="rotate(24 47 24)" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "bob") {
+        backHair = `<ellipse cx="32" cy="31" rx="16.5" ry="13" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "wavy") {
+        backHair = `<circle cx="19" cy="31" r="6" fill="${app.hair}"/><circle cx="45" cy="31" r="6" fill="${app.hair}"/>`;
+      }
     }
-    if (npc.role === "relic") {
-      return `<svg viewBox="0 0 64 64" width="48" height="48">
-        <polygon points="32,6 50,54 14,54" fill="${c.cloak}" stroke="${c.trim}" stroke-width="2.5"/>
-        <line x1="32" y1="18" x2="32" y2="44" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
-        <line x1="22" y1="30" x2="42" y2="30" stroke="${c.trim}" stroke-width="3" stroke-linecap="round"/>
-      </svg>`;
+
+    let outfitDetails = `<rect x="28" y="40" width="8" height="22" fill="${c.trim}"/>`;
+    if (app) {
+      if (app.style === "elder") {
+        outfitDetails = `<rect x="28" y="40" width="8" height="22" fill="${c.trim}"/><circle cx="32" cy="48" r="2.2" fill="#fff6cc"/><circle cx="32" cy="56" r="2.2" fill="#fff6cc"/>`;
+      } else if (app.style === "apothecary") {
+        outfitDetails = `<path d="M16 41 L32 51 L48 41 Z" fill="#3e8c72"/><rect x="14" y="54" width="36" height="4" fill="#5c3d24"/>`;
+      } else if (app.style === "scholar" || app.style === "navigator") {
+        const sc = app.scarf || c.trim;
+        outfitDetails = `<rect x="19" y="37" width="26" height="8" rx="4" fill="${sc}"/><rect x="35" y="43" width="7" height="16" rx="2" fill="${sc}"/>`;
+      } else if (app.style === "mason") {
+        outfitDetails = `<rect x="20" y="44" width="24" height="18" rx="3" fill="#8a5a34"/><rect x="22" y="40" width="4" height="8" fill="#d9a959"/><rect x="38" y="40" width="4" height="8" fill="#d9a959"/>`;
+      } else if (app.style === "scribe") {
+        outfitDetails = `<line x1="18" y1="41" x2="46" y2="61" stroke="${c.trim}" stroke-width="6" stroke-linecap="round"/>`;
+      } else if (app.style === "captain") {
+        outfitDetails = `<rect x="29" y="40" width="6" height="22" fill="#231a26"/><circle cx="24" cy="46" r="2" fill="#ffd26e"/><circle cx="40" cy="46" r="2" fill="#ffd26e"/><circle cx="24" cy="54" r="2" fill="#ffd26e"/><circle cx="40" cy="54" r="2" fill="#ffd26e"/>`;
+      } else if (app.style === "medic") {
+        outfitDetails = `<rect x="27" y="40" width="10" height="22" fill="${c.cloak}"/><rect x="39" y="47" width="7" height="2.4" fill="#e04f5f"/><rect x="41.3" y="44.7" width="2.4" height="7" fill="#e04f5f"/><path d="M23 41 Q32 55 41 41" fill="none" stroke="#cbd8e3" stroke-width="2.4"/><circle cx="32" cy="51" r="3.2" fill="#ffd970" stroke="#9aa8b5" stroke-width="1"/>`;
+      } else if (app.style === "merchant") {
+        outfitDetails = `<rect x="26" y="40" width="12" height="22" fill="#fff5e1"/><polygon points="24,41 32,45 24,49" fill="#ffd970"/><polygon points="40,41 32,45 40,49" fill="#ffd970"/><circle cx="32" cy="45" r="2.2" fill="#f0a830"/>`;
+      } else if (app.style === "apprentice") {
+        outfitDetails = `<rect x="15" y="52" width="34" height="5" fill="#4d331d"/><rect x="28" y="51" width="8" height="7" rx="1.5" fill="#ffd26e"/>`;
+      } else if (app.style === "oracle" || app.style === "seer") {
+        outfitDetails = `<path d="M18 41 L32 54 L46 41" fill="none" stroke="${c.trim}" stroke-width="3"/><circle cx="32" cy="54" r="3" fill="${c.trim}"/>`;
+      } else if (isGuardian) {
+        outfitDetails = `<circle cx="15" cy="43" r="7" fill="${c.hood}"/><circle cx="49" cy="43" r="7" fill="${c.hood}"/><polygon points="32,43 38,51 32,59 26,51" fill="${c.trim}"/>`;
+      }
     }
-    const eyeColor = npc.role === "guardian" ? c.trim : "#141822";
-    return `<svg viewBox="0 0 64 64" width="48" height="48">
-      <path d="M12 60 L18 34 L46 34 L52 60 Z" fill="${c.cloak}"/>
-      <rect x="28" y="34" width="8" height="26" fill="${c.trim}"/>
-      <circle cx="32" cy="24" r="13" fill="${c.skin}"/>
-      <path d="M17 24 C17 10, 47 10, 47 24 C43 18, 21 18, 17 24 Z" fill="${c.hood}"/>
-      <circle cx="27" cy="25" r="2.2" fill="${eyeColor}"/>
-      <circle cx="37" cy="25" r="2.2" fill="${eyeColor}"/>
+
+    let frontHair = "";
+    if (app && app.hair && !isGuardian) {
+      if (app.hairStyle === "bun") {
+        frontHair = `<circle cx="32" cy="12" r="7" fill="${app.hair}"/><path d="M18 26 C18 13, 46 13, 46 26 C42 20, 22 20, 18 26 Z" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "curly") {
+        frontHair = `<circle cx="20" cy="21" r="5.5" fill="${app.hair}"/><circle cx="26" cy="16" r="6" fill="${app.hair}"/><circle cx="33" cy="15" r="6.2" fill="${app.hair}"/><circle cx="40" cy="17" r="5.8" fill="${app.hair}"/><circle cx="44" cy="22" r="5" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "spiky") {
+        frontHair = `<polygon points="18,26 20,14 27,20 33,11 38,19 45,14 46,26" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "braid") {
+        frontHair = `<path d="M18 26 C18 13, 46 13, 46 26 C41 21, 23 21, 18 26 Z" fill="${app.hair}"/><circle cx="19" cy="34" r="4" fill="${app.hair}"/><circle cx="17" cy="41" r="3.8" fill="${app.hair}"/><circle cx="16" cy="48" r="3.5" fill="${app.hair}"/>`;
+      } else if (app.hairStyle === "swoop") {
+        frontHair = `<path d="M18 27 C19 13, 46 13, 46 26 C38 19, 26 24, 18 27 Z" fill="${app.hair}"/>`;
+      } else {
+        frontHair = `<path d="M18 26 C18 13, 46 13, 46 26 C42 20, 22 20, 18 26 Z" fill="${app.hair}"/>`;
+      }
+    }
+
+    let faceExtras = "";
+    if (app) {
+      if (app.beard === "braided") {
+        faceExtras += `<polygon points="20,32 25,45 32,40 39,45 44,32" fill="${app.hair || "#7a6e65"}"/><rect x="23" y="40" width="4" height="2.4" fill="#e6b85c"/><rect x="37" y="40" width="4" height="2.4" fill="#e6b85c"/>`;
+      } else if (app.beard === "scruffy") {
+        faceExtras += `<path d="M21 32 Q32 45 43 32 Q32 39 21 32 Z" fill="${app.hair || "#3d3c42"}"/>`;
+      }
+      if (app.cheeks) {
+        faceExtras += `<circle cx="23" cy="31" r="2.7" fill="rgba(255,118,138,0.52)"/><circle cx="41" cy="31" r="2.7" fill="rgba(255,118,138,0.52)"/>`;
+      }
+      if (app.freckles) {
+        faceExtras += `<circle cx="23" cy="30" r="0.9" fill="#a86d48"/><circle cx="25.5" cy="31.3" r="0.9" fill="#a86d48"/><circle cx="39" cy="30" r="0.9" fill="#a86d48"/><circle cx="41.5" cy="31.3" r="0.9" fill="#a86d48"/>`;
+      }
+      if (app.inkSmudge) {
+        faceExtras += `<ellipse cx="40" cy="32" rx="2.3" ry="1.4" fill="#231f2e"/>`;
+      }
+      if (app.eyebrows === "bushy") {
+        faceExtras += `<rect x="22" y="22.5" width="7.5" height="2.6" rx="1" fill="${app.hair || "#6b6159"}"/><rect x="34.5" y="22.5" width="7.5" height="2.6" rx="1" fill="${app.hair || "#6b6159"}"/>`;
+      }
+      if (app.thirdEye) {
+        faceExtras += `<polygon points="32,19 35,22.5 32,25 29,22.5" fill="${app.thirdEye}"/>`;
+      }
+    }
+
+    const eyeColor = isGuardian ? c.trim : "#181b26";
+    let eyesSvg = `<circle cx="26.5" cy="27.5" r="2.3" fill="${eyeColor}"/><circle cx="37.5" cy="27.5" r="2.3" fill="${eyeColor}"/>`;
+    if (!isGuardian) {
+      eyesSvg += `<circle cx="25.8" cy="26.7" r="0.8" fill="#ffffff"/><circle cx="36.8" cy="26.7" r="0.8" fill="#ffffff"/>`;
+    }
+    if (app && app.eyepatch) {
+      eyesSvg = `<line x1="18" y1="21" x2="43" y2="30" stroke="#181a22" stroke-width="2"/><circle cx="26.5" cy="27.5" r="4" fill="#181a22"/><circle cx="37.5" cy="27.5" r="2.3" fill="${eyeColor}"/><circle cx="36.8" cy="26.7" r="0.8" fill="#ffffff"/>`;
+    }
+    if (app && app.glasses === "round") {
+      eyesSvg += `<circle cx="26.5" cy="27.5" r="4.8" fill="rgba(255,255,255,0.14)" stroke="#f0c869" stroke-width="1.6"/><circle cx="37.5" cy="27.5" r="4.8" fill="rgba(255,255,255,0.14)" stroke="#f0c869" stroke-width="1.6"/><line x1="31.3" y1="27.5" x2="32.7" y2="27.5" stroke="#f0c869" stroke-width="1.6"/>`;
+    }
+
+    let mouthSvg = "";
+    if (!isGuardian && app) {
+      if (app.expression === "grin" || app.expression === "excited") {
+        mouthSvg = `<path d="M27 33 Q32 38.5 37 33 Z" fill="#fff5eb" stroke="#8a4438" stroke-width="1.2"/>`;
+      } else if (app.expression === "smirk") {
+        mouthSvg = `<path d="M29 34 Q34 35.5 38 32.5" fill="none" stroke="#47281e" stroke-width="1.8" stroke-linecap="round"/>`;
+      } else if (app.expression === "gruff") {
+        mouthSvg = `<line x1="28" y1="34" x2="36" y2="34" stroke="#3b261c" stroke-width="1.8" stroke-linecap="round"/>`;
+      } else if (app.expression === "mysterious" || app.expression === "serene") {
+        mouthSvg = `<path d="M28.5 33.5 Q32 36 35.5 33.5" fill="none" stroke="#6b4452" stroke-width="1.6" stroke-linecap="round"/>`;
+      } else {
+        mouthSvg = `<path d="M27.5 33 Q32 36.8 36.5 33" fill="none" stroke="#783d30" stroke-width="1.7" stroke-linecap="round"/>`;
+      }
+    }
+
+    let headwearSvg = "";
+    if (app) {
+      if (app.headwear === "circlet") {
+        headwearSvg = `<path d="M20 21 Q32 18 44 21" fill="none" stroke="#ffe184" stroke-width="2.2"/><circle cx="32" cy="18.5" r="3" fill="#fff4bd"/>`;
+      } else if (app.headwear === "herb_cap") {
+        headwearSvg = `<path d="M16 24 C17 9, 47 9, 48 24 Z" fill="#2d705c"/><ellipse cx="36" cy="9" rx="7" ry="3.2" transform="rotate(-24 36 9)" fill="#7cf29c"/>`;
+      } else if (app.headwear === "bandana") {
+        headwearSvg = `<rect x="18" y="17" width="28" height="6" rx="2" fill="#c98948"/><polygon points="44,19 52,24 46,28" fill="#b37234"/>`;
+      } else if (app.headwear === "hairpin") {
+        headwearSvg = `<line x1="36" y1="18" x2="51" y2="10" stroke="#ffd970" stroke-width="2.6" stroke-linecap="round"/><circle cx="51" cy="10" r="3" fill="#fff2a8"/>`;
+      } else if (app.headwear === "tricorn") {
+        headwearSvg = `<polygon points="10,22 32,5 54,22" fill="#232636" stroke="#f0b85c" stroke-width="2"/><circle cx="32" cy="16" r="2.5" fill="#ffd26e"/>`;
+      } else if (app.headwear === "headband") {
+        headwearSvg = `<rect x="21" y="11" width="22" height="8" rx="3" fill="#f4f9fc"/><rect x="29" y="14" width="6" height="2" fill="#e04f5f"/><rect x="31" y="12" width="2" height="6" fill="#e04f5f"/>`;
+      } else if (app.headwear === "moon_veil") {
+        headwearSvg = `<path d="M15 26 C15 8, 49 8, 49 26 C44 19, 20 19, 15 26 Z" fill="${c.hood}"/><path d="M29 14 A4 4 0 1 0 35 14 A2.8 2.8 0 1 1 29 14 Z" fill="#7cf7ff"/>`;
+      } else if (app.headwear === "feathered_beret") {
+        headwearSvg = `<ellipse cx="30" cy="16" rx="16" ry="7" transform="rotate(-10 30 16)" fill="#7d2c63" stroke="#ffd970" stroke-width="1.2"/><path d="M39 15 Q50 4 54 8" fill="none" stroke="#ffe070" stroke-width="3.4" stroke-linecap="round"/>`;
+      } else if (app.headwear === "cap") {
+        headwearSvg = `<path d="M18 22 C18 11, 46 11, 46 22 Z" fill="#c98b3e"/><rect x="26" y="19" width="22" height="4" rx="2" fill="#a86d28"/>`;
+      } else if (app.headwear === "goggles") {
+        headwearSvg = `<rect x="18" y="17" width="28" height="4" fill="#c98f3c"/><circle cx="26" cy="19" r="5" fill="#7df2ff" stroke="#e6b85c" stroke-width="2"/><circle cx="38" cy="19" r="5" fill="#7df2ff" stroke="#e6b85c" stroke-width="2"/>`;
+      } else if (app.headwear === "star_halo") {
+        headwearSvg = `<ellipse cx="32" cy="9" rx="14" ry="4" fill="none" stroke="#ffe58a" stroke-width="2.2"/><circle cx="32" cy="5" r="3" fill="#fff9cc"/>`;
+      } else if (app.headwear === "bone_helm") {
+        headwearSvg = `<path d="M17 26 C17 11, 47 11, 47 26 Z" fill="${c.hood}"/><line x1="24" y1="16" x2="14" y2="5" stroke="#f7f0df" stroke-width="3.5" stroke-linecap="round"/><line x1="40" y1="16" x2="50" y2="5" stroke="#f7f0df" stroke-width="3.5" stroke-linecap="round"/>`;
+      } else if (app.headwear === "coral_crown") {
+        headwearSvg = `<polygon points="19,21 17,9 26,16 32,6 38,16 47,9 45,21" fill="#ffd27a"/>`;
+      } else if (app.headwear === "lightning_crown") {
+        headwearSvg = `<polyline points="19,21 24,8 32,16 40,7 45,21" fill="none" stroke="#88ffff" stroke-width="3" stroke-linejoin="round"/>`;
+      }
+    }
+
+    // Mini signature prop badge in bottom-right corner
+    let propSvg = "";
+    if (app) {
+      if (app.prop === "lantern_staff") {
+        propSvg = `<line x1="54" y1="62" x2="54" y2="30" stroke="#7a5230" stroke-width="2.6"/><circle cx="54" cy="28" r="5.5" fill="#ffe580" stroke="#fff6cc" stroke-width="1.4"/>`;
+      } else if (app.prop === "potion_flask") {
+        propSvg = `<circle cx="53" cy="52" r="6" fill="#57f2c8" stroke="#d4fff2" stroke-width="1.4"/><rect x="51" y="43" width="4" height="4" fill="#d4fff2"/>`;
+      } else if (app.prop === "tome") {
+        propSvg = `<rect x="46" y="44" width="12" height="15" rx="2" fill="#8a3d3d" stroke="#ffe58a" stroke-width="1.3"/>`;
+      } else if (app.prop === "mallet") {
+        propSvg = `<line x1="51" y1="62" x2="54" y2="42" stroke="#78502e" stroke-width="2.6"/><rect x="47" y="37" width="13" height="7" rx="2" fill="#9aa2a8"/>`;
+      } else if (app.prop === "quill") {
+        propSvg = `<path d="M48 58 Q56 44 55 34" fill="none" stroke="#ffe082" stroke-width="3.2" stroke-linecap="round"/>`;
+      } else if (app.prop === "spyglass") {
+        propSvg = `<line x1="49" y1="58" x2="57" y2="41" stroke="#f0b85c" stroke-width="4" stroke-linecap="round"/>`;
+      } else if (app.prop === "orb" || app.prop === "spark_orb") {
+        propSvg = `<circle cx="53" cy="48" r="6.2" fill="#7cf7ff" stroke="#ffffff" stroke-width="1.2"/>`;
+      } else if (app.prop === "coin_pouch") {
+        propSvg = `<circle cx="53" cy="52" r="6" fill="#f0b840" stroke="#fff5b8" stroke-width="1.3"/>`;
+      } else if (app.prop === "compass") {
+        propSvg = `<circle cx="53" cy="51" r="6" fill="#1d2b44" stroke="#f2b872" stroke-width="2"/><line x1="53" y1="47" x2="53" y2="55" stroke="#ff6b6b" stroke-width="1.8"/>`;
+      } else if (app.prop === "astrolabe") {
+        propSvg = `<circle cx="53" cy="48" r="6.5" fill="none" stroke="#ffe58a" stroke-width="1.6"/><ellipse cx="53" cy="48" rx="6.5" ry="2.5" fill="none" stroke="#ffe58a" stroke-width="1.4"/>`;
+      }
+    }
+
+    return `<svg viewBox="0 0 64 64" width="58" height="58">
+      <circle cx="32" cy="30" r="27" fill="${auraColor}" fill-opacity="0.12"/>
+      ${backHair}
+      <path d="M${shoulderLeft - 5} 62 L${shoulderLeft} 40 L${shoulderRight} 40 L${shoulderRight + 5} 62 Z" fill="${bodyFill}"/>
+      ${outfitDetails}
+      <circle cx="32" cy="27" r="13.5" fill="${c.skin}"/>
+      ${frontHair}
+      ${faceExtras}
+      ${eyesSvg}
+      ${mouthSvg}
+      ${headwearSvg}
+      ${propSvg}
     </svg>`;
   }
 
@@ -1239,6 +1445,14 @@
     engine.setPaused(true);
     if (defaultCategory) activeShopCategory = defaultCategory;
     shopFeedback.hidden = true;
+    const pipNpc = (AW.WorldData.NPCS_BY_ZONE.house_apothecary || []).find((n) => n.id === "npc_shopkeeper_pip");
+    if (pipNpc) {
+      if (shopPipPortrait) shopPipPortrait.innerHTML = buildNpcPortraitSvg(pipNpc);
+      if (shopSubtitle) {
+        const quip = pickNpcLine(pipNpc, "idleQuips");
+        shopSubtitle.textContent = quip ? `Pip: "${quip}"` : pipNpc.greeting;
+      }
+    }
     renderShopModal();
     shopModal.hidden = false;
   }
@@ -1381,6 +1595,7 @@
     };
     encPortrait.innerHTML = `<span style="font-size:28px">${chest.legendary ? "💎" : "🧰"}</span>`;
     encNpcName.textContent = chest.label;
+    setEncounterTrait(null);
     encNpcTitle.textContent = `Locked Treasure Chest • Reward: +${chest.coins} 🪙${chest.hints ? ` & +${chest.hints} ✨` : ""}`;
     encProgressPill.hidden = true;
     encTimerPill.hidden = true;
@@ -1431,6 +1646,7 @@
     const isIndoors = Boolean(zoneDef && zoneDef.isInterior);
     encPortrait.innerHTML = `<span style="font-size:26px">${isIndoors ? "📜" : "🪧"}</span>`;
     encNpcName.textContent = isIndoors ? "Study Notes" : "Carved Signpost";
+    setEncounterTrait(null);
     encNpcTitle.textContent = zoneDef ? zoneDef.name : engine.state.zone;
     encProgressPill.hidden = true;
     encNarrativeView.hidden = false;
@@ -1454,6 +1670,7 @@
 
     encPortrait.innerHTML = buildNpcPortraitSvg(npc);
     encNpcName.textContent = npc.name;
+    setEncounterTrait(npc);
     encNpcTitle.textContent = npc.title;
     encProgressPill.hidden = true;
     encounterModal.hidden = false;
@@ -1707,7 +1924,10 @@
       encNarrativeText.textContent = `${npc.greeting}\n\n(${qIds.length} card${qIds.length === 1 ? "" : "s"} in this quest • ${remainingCount} remaining ${regionId ? "in this realm" : "in your deck"})`;
       btnEncContinue.textContent = `Accept Quest (${qIds.length} Cards)`;
     } else {
-      encNarrativeText.textContent = `Ready for another study batch? There are still ${remainingCount} unmastered card${remainingCount === 1 ? "" : "s"} ${regionId ? "in this realm" : "in your deck"}—let's tackle ${qIds.length} more together! (+15 🪙 completion bonus)`;
+      const repeatIntro =
+        npc.repeatGreeting ||
+        `Ready for another study batch? There are still ${remainingCount} unmastered card${remainingCount === 1 ? "" : "s"} ${regionId ? "in this realm" : "in your deck"}—let's tackle ${qIds.length} more together!`;
+      encNarrativeText.textContent = `${repeatIntro}\n\n(${qIds.length} cards • ${remainingCount} remaining • +15 🪙 completion bonus)`;
       btnEncContinue.textContent = `Study ${qIds.length} More Cards ✦`;
     }
   }
@@ -1794,7 +2014,8 @@
     qImagePill.hidden = !hasFrontDiagram;
     qDiffPill.textContent = (q.difficulty || "novice").replace(/^\w/, (c) => c.toUpperCase());
 
-    qNpcIntro.textContent = `"${q.npcIntro}"`;
+    const npcVoiceIntro = pickNpcLine(enc.npc, "questionIntros", enc.currentIndex);
+    qNpcIntro.textContent = `"${npcVoiceIntro || q.npcIntro}"`;
     function syncQuestionOcclusion() {
       if (!activeEncounter || activeEncounter.currentQuestion !== q) return;
       AW.AnkiImporter.renderOcclusionSvg(
@@ -1984,7 +2205,10 @@
     qFeedbackTitle.textContent = isMastered
       ? `✦ Rated ${rating}/10 — Mastered!${coinTag}${milestoneTag}${realmUnlockTag}`
       : `↺ Rated ${rating}/10 — Added to Archivist Mael's review ledger.`;
-    qFeedbackExplanation.textContent = isMastered
+    const fcReaction = pickNpcLine(activeEncounter.npc, isMastered ? "correctLines" : "wrongLines");
+    qFeedbackExplanation.textContent = fcReaction
+      ? `${activeEncounter.npc.name}: "${fcReaction}"`
+      : isMastered
       ? "Strong recall! This flashcard counts toward completing your current quest or trial."
       : "No worries—visit Archivist Mael in Crossroads Haven anytime to practice this flashcard again.";
 
@@ -2034,7 +2258,10 @@
     qFeedbackTitle.textContent = isCorrect
       ? `✦ Correct!${coinTag}${milestoneTag}${realmUnlockTag}`
       : "✕ Not quite — saved to Archivist Mael's review ledger.";
-    qFeedbackExplanation.textContent = q.explanation;
+    const mcqReaction = pickNpcLine(activeEncounter.npc, isCorrect ? "correctLines" : "wrongLines");
+    qFeedbackExplanation.textContent = mcqReaction
+      ? `${activeEncounter.npc.name}: "${mcqReaction}"\n${q.explanation}`
+      : q.explanation;
 
     btnNextQuestion.hidden = false;
     btnNextQuestion.textContent =
