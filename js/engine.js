@@ -1711,10 +1711,15 @@
         ctx.restore();
       }
 
+      // 6c. Ambient Villager Personality Quip Bubbles (when walking near expressive villagers)
+      if (!this.paused) {
+        this.drawAmbientNpcBubbles(ctx, npcs);
+      }
+
       // 7. Interactive prompt pill above nearby NPC, Chest, Sign, Portal, or Enterable Door
       if (this.nearbyTarget && !this.paused) {
         const tx = this.nearbyTarget.x;
-        const ty = this.nearbyTarget.y - 34;
+        const ty = this.nearbyTarget.y - 36;
         let label = zoneDef.isInterior ? "[E] Inspect Notes" : "[E] Read Sign";
         if (this.nearbyTarget.type === "npc") {
           label = `[E] ${this.nearbyTarget.data.name}`;
@@ -2277,18 +2282,90 @@
       }
     }
 
+    drawAmbientNpcBubbles(ctx, zoneNpcs) {
+      if (!zoneNpcs || zoneNpcs.length === 0) return;
+      const px = this.state.player.x;
+      const py = this.state.player.y;
+      const ts = this.tileSize;
+
+      for (let i = 0; i < zoneNpcs.length; i++) {
+        const npc = zoneNpcs[i];
+        const quips = npc.personality && npc.personality.idleQuips;
+        if (!quips || quips.length === 0) continue;
+
+        const nx = npc.x * ts;
+        const ny = npc.y * ts;
+        const dist = Math.hypot(px - nx, py - ny);
+        if (dist > 195) continue;
+
+        // Cycle each villager's speech bubble on a gentle staggered rhythm
+        const cycleLen = 7.6;
+        const showDur = 4.2;
+        const phase = (this.elapsed + i * 2.35) % (cycleLen * quips.length);
+        const slotIndex = Math.floor(phase / cycleLen) % quips.length;
+        const withinSlot = phase % cycleLen;
+        if (withinSlot > showDur) continue;
+
+        const fadeIn = Math.min(1, withinSlot / 0.35);
+        const fadeOut = Math.min(1, (showDur - withinSlot) / 0.45);
+        const alpha = Math.max(0, Math.min(1, fadeIn, fadeOut));
+        if (alpha <= 0.02) continue;
+
+        const text = quips[slotIndex];
+        const isCurrentTarget = this.nearbyTarget && this.nearbyTarget.type === "npc" && this.nearbyTarget.data.id === npc.id;
+        const bubbleY = ny - (isCurrentTarget ? 74 : 52);
+
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.94;
+        ctx.font = "600 11px system-ui, -apple-system, sans-serif";
+        const padX = 10;
+        const bw = ctx.measureText(text).width + padX * 2;
+        const bh = 22;
+        const clampedX = Math.max(bw / 2 + 10, Math.min(this.width - bw / 2 - 10, nx));
+        const clampedY = Math.max(bh / 2 + 8, bubbleY);
+
+        ctx.fillStyle = "rgba(255, 252, 242, 0.95)";
+        this.roundRect(ctx, clampedX - bw / 2, clampedY - bh / 2, bw, bh, 10);
+        ctx.fill();
+        ctx.strokeStyle = (npc.colors && npc.colors.trim) || "#e6b85c";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+
+        // Tiny pointer triangle aimed toward villager
+        const tailX = Math.max(clampedX - bw / 2 + 10, Math.min(clampedX + bw / 2 - 10, nx));
+        ctx.fillStyle = "rgba(255, 252, 242, 0.95)";
+        ctx.beginPath();
+        ctx.moveTo(tailX - 4, clampedY + bh / 2 - 1);
+        ctx.lineTo(tailX + 4, clampedY + bh / 2 - 1);
+        ctx.lineTo(tailX, clampedY + bh / 2 + 5);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = "#1a2230";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, clampedX, clampedY + 0.5);
+        ctx.restore();
+      }
+    }
+
     drawNpc(ctx, npc, lightSources) {
       const x = npc.x * this.tileSize;
       const y = npc.y * this.tileSize;
-      const bob = Math.sin(this.elapsed * 2.6 + x) * 1.5;
+      const app = npc.appearance || null;
+      const bob = app && app.hover
+        ? Math.sin(this.elapsed * 2.4 + x) * 2.6 - 2.5
+        : Math.sin(this.elapsed * 2.6 + x) * 1.4;
 
       // Ground shadow
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+      ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
       ctx.beginPath();
-      ctx.ellipse(x, y + 13, 12, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y + 13, app && app.build === "broad" ? 14 : 12, 5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      if (npc.role === "lightning") {
+      if (app) {
+        this.drawDistinctCharacterSprite(ctx, npc, app, x, y, bob, lightSources);
+      } else if (npc.role === "lightning") {
         // Crackling golden Lightning Trial Podium
         ctx.fillStyle = "#4d3518";
         ctx.fillRect(x - 10, y + 6, 20, 8);
@@ -2345,20 +2422,7 @@
         ctx.stroke();
         lightSources.push({ x, y, r: 90, color: "rgba(110, 245, 255, 0.4)" });
       } else {
-        // Character sprite (Zelda-inspired hooded cloak / guardian)
-        if (npc.role === "guardian") {
-          // Arcane ring beneath guardian
-          ctx.strokeStyle = npc.colors.trim;
-          ctx.lineWidth = 1.6;
-          ctx.globalAlpha = 0.65;
-          ctx.beginPath();
-          ctx.ellipse(x, y + 12, 17, 7, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          lightSources.push({ x, y, r: 105, color: "rgba(255, 220, 130, 0.35)" });
-        }
-
-        // Cloak body
+        // Fallback character sprite
         ctx.fillStyle = npc.colors.cloak;
         ctx.beginPath();
         ctx.moveTo(x - 11, y + 12);
@@ -2367,27 +2431,10 @@
         ctx.lineTo(x + 11, y + 12);
         ctx.closePath();
         ctx.fill();
-
-        // Trim sash
-        ctx.fillStyle = npc.colors.trim;
-        ctx.fillRect(x - 3, y - 3 + bob, 6, 14);
-
-        // Head / Mask
         ctx.fillStyle = npc.colors.skin;
         ctx.beginPath();
         ctx.arc(x, y - 9 + bob, 7.5, 0, Math.PI * 2);
         ctx.fill();
-
-        // Hood
-        ctx.fillStyle = npc.colors.hood;
-        ctx.beginPath();
-        ctx.arc(x, y - 11 + bob, 8.2, Math.PI, Math.PI * 2);
-        ctx.fill();
-
-        // Eyes (glowing for guardians)
-        ctx.fillStyle = npc.role === "guardian" ? npc.colors.trim : "#1a1a22";
-        ctx.fillRect(x - 3.5, y - 9 + bob, 2, 2);
-        ctx.fillRect(x + 1.5, y - 9 + bob, 2, 2);
       }
 
       // Status indicator badge above NPC
@@ -2417,7 +2464,8 @@
         (!completed && npc.role !== "archivist" && npc.role !== "guardian") ||
         isRepeatStudy
       ) {
-        const badgeY = y - 27 + Math.sin(this.elapsed * 4 + x) * 2.5;
+        const extraTop = app && (app.headwear === "tricorn" || app.headwear === "star_halo" || app.headwear === "bone_helm" || app.headwear === "coral_crown" || app.headwear === "lightning_crown") ? 5 : 0;
+        const badgeY = y - 29 - extraTop + Math.sin(this.elapsed * 4 + x) * 2.3;
         ctx.save();
         ctx.fillStyle = isShop
           ? "#ff9de2"
@@ -2441,6 +2489,591 @@
           badgeY + 0.5
         );
         ctx.restore();
+      }
+    }
+
+    drawDistinctCharacterSprite(ctx, npc, app, x, y, bob, lightSources) {
+      const c = npc.colors || { cloak: "#4a3b6b", trim: "#e6b85c", skin: "#e6c8ab", hood: "#352852" };
+      const isGuardian = npc.role === "guardian";
+      const isBroad = app.build === "broad";
+      const isTall = app.build === "tall";
+      const isPetite = app.build === "petite";
+      const isSlim = app.build === "slim";
+
+      const shoulderW = isBroad ? 10.5 : isSlim ? 7.2 : isPetite ? 7.5 : 8.5;
+      const hemW = isBroad ? 13 : isTall ? 12 : isPetite ? 9.5 : 10.5;
+      const topBodyY = (isTall ? y - 6 : isPetite ? y - 2.5 : y - 4) + bob;
+      const bottomY = y + 12 + (app.hover ? bob * 0.5 : 0);
+      const headY = (isTall ? y - 12 : isPetite ? y - 8.5 : y - 10) + bob;
+      const headR = isPetite ? 7.8 : isBroad ? 7.8 : 7.4;
+
+      // 1. Magical Ground Ring / Aura for Guardians, Seer, Oracle
+      if (isGuardian || app.hover) {
+        ctx.save();
+        ctx.strokeStyle = app.aura || c.trim;
+        ctx.lineWidth = isGuardian ? 1.8 : 1.3;
+        ctx.globalAlpha = 0.55 + Math.sin(this.elapsed * 3.5 + x) * 0.15;
+        ctx.beginPath();
+        ctx.ellipse(x, y + 12, isGuardian ? 17 : 14, isGuardian ? 7 : 5.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        lightSources.push({
+          x,
+          y: y - 4,
+          r: isGuardian ? 108 : 85,
+          color: app.style === "seer" || app.style === "guardian_signal"
+            ? "rgba(103, 245, 255, 0.34)"
+            : app.style === "guardian_flow"
+            ? "rgba(255, 115, 135, 0.34)"
+            : "rgba(255, 224, 130, 0.34)"
+        });
+      }
+
+      // 2. Back hair (long flowing hair or ponytail) behind body
+      if (app.hairStyle === "long_flowing" && app.hair) {
+        ctx.fillStyle = app.hair;
+        ctx.beginPath();
+        ctx.ellipse(x, headY + 7, headR + 2.8, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.hairStyle === "ponytail" && app.hair) {
+        ctx.fillStyle = app.hair;
+        ctx.beginPath();
+        ctx.ellipse(x + 7.5, headY - 3, 4.2, 6.5, 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.hairStyle === "bob" && app.hair) {
+        ctx.fillStyle = app.hair;
+        ctx.beginPath();
+        ctx.ellipse(x, headY + 1.5, headR + 1.8, 7.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 3. Body / Outfit Silhouette
+      ctx.fillStyle = app.style === "medic" ? "#edf5f8" : c.cloak;
+      ctx.beginPath();
+      ctx.moveTo(x - hemW, bottomY);
+      ctx.lineTo(x - shoulderW, topBodyY);
+      ctx.lineTo(x + shoulderW, topBodyY);
+      ctx.lineTo(x + hemW, bottomY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Outfit-specific details
+      if (app.style === "elder") {
+        // Royal gold stole + starry hem
+        ctx.fillStyle = c.trim;
+        ctx.fillRect(x - 2.6, topBodyY + 1, 5.2, bottomY - topBodyY - 2);
+        ctx.fillStyle = "#fff1b8";
+        ctx.fillRect(x - hemW + 2, bottomY - 3, (hemW - 2) * 2, 2);
+      } else if (app.style === "apothecary") {
+        // Leaf-green herbalist shawl + leather pouch belt
+        ctx.fillStyle = "#3e8c72";
+        ctx.beginPath();
+        ctx.moveTo(x - shoulderW - 1, topBodyY + 1);
+        ctx.lineTo(x, topBodyY + 7);
+        ctx.lineTo(x + shoulderW + 1, topBodyY + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#5c3d24";
+        ctx.fillRect(x - hemW + 2, bottomY - 6, (hemW - 2) * 2, 2.5);
+      } else if (app.style === "scholar" || app.style === "navigator") {
+        // Warm wrapped scarf with fluttering tail
+        ctx.fillStyle = app.scarf || c.trim;
+        this.roundRect(ctx, x - shoulderW + 0.5, topBodyY - 1, shoulderW * 2 - 1, 4.5, 2);
+        ctx.fill();
+        ctx.fillRect(x + 2, topBodyY + 2, 3.5, 8);
+      } else if (app.style === "mason") {
+        // Rugged brown leather smith apron + buckle straps
+        ctx.fillStyle = "#8a5a34";
+        this.roundRect(ctx, x - 7, topBodyY + 3, 14, bottomY - topBodyY - 3, 2);
+        ctx.fill();
+        ctx.fillStyle = "#d9a959";
+        ctx.fillRect(x - 5.5, topBodyY + 2, 2, 3);
+        ctx.fillRect(x + 3.5, topBodyY + 2, 2, 3);
+      } else if (app.style === "scribe") {
+        // Diagonal cream-gold sash
+        ctx.strokeStyle = c.trim;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(x - shoulderW + 1, topBodyY + 2);
+        ctx.lineTo(x + hemW - 3, bottomY - 2);
+        ctx.stroke();
+      } else if (app.style === "captain") {
+        // Double-breasted admiral coat with brass buttons + lapels
+        ctx.fillStyle = "#2b1c29";
+        ctx.fillRect(x - 2, topBodyY + 1, 4, bottomY - topBodyY - 1);
+        ctx.fillStyle = "#ffd26e";
+        for (let b = 0; b < 3; b++) {
+          ctx.fillRect(x - 5, topBodyY + 3 + b * 4, 2, 2);
+          ctx.fillRect(x + 3, topBodyY + 3 + b * 4, 2, 2);
+        }
+      } else if (app.style === "medic") {
+        // Teal inner tunic + red-cross lapel badge
+        ctx.fillStyle = c.cloak;
+        ctx.fillRect(x - 3, topBodyY + 1, 6, bottomY - topBodyY - 1);
+        ctx.fillStyle = "#e04f5f";
+        ctx.fillRect(x + 4, topBodyY + 4, 4, 1.5);
+        ctx.fillRect(x + 5.2, topBodyY + 2.8, 1.5, 4);
+      } else if (app.style === "merchant") {
+        // Cream shirt + plum vest + golden bow-tie!
+        ctx.fillStyle = "#fff5e1";
+        ctx.fillRect(x - 3, topBodyY + 1, 6, bottomY - topBodyY - 2);
+        ctx.fillStyle = "#ffd970";
+        ctx.beginPath();
+        ctx.moveTo(x - 4, topBodyY + 1);
+        ctx.lineTo(x + 4, topBodyY + 4.5);
+        ctx.lineTo(x + 4, topBodyY + 1);
+        ctx.lineTo(x - 4, topBodyY + 4.5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (app.style === "apprentice") {
+        // Toolbelt with shiny buckle
+        ctx.fillStyle = "#4d331d";
+        ctx.fillRect(x - hemW + 1.5, bottomY - 6, (hemW - 1.5) * 2, 3);
+        ctx.fillStyle = "#ffd26e";
+        ctx.fillRect(x - 2, bottomY - 6.5, 4, 4);
+      } else if (app.style === "oracle" || app.style === "seer") {
+        // Starlight chevron & trim
+        ctx.strokeStyle = c.trim;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x - shoulderW + 1, topBodyY + 2);
+        ctx.lineTo(x, topBodyY + 9);
+        ctx.lineTo(x + shoulderW - 1, topBodyY + 2);
+        ctx.stroke();
+      } else if (isGuardian) {
+        // Armored pauldrons + glowing chest core
+        ctx.fillStyle = c.hood;
+        ctx.beginPath();
+        ctx.arc(x - shoulderW - 1, topBodyY + 2, 4.2, 0, Math.PI * 2);
+        ctx.arc(x + shoulderW + 1, topBodyY + 2, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = c.trim;
+        ctx.beginPath();
+        ctx.moveTo(x, topBodyY + 2);
+        ctx.lineTo(x + 3.5, topBodyY + 6.5);
+        ctx.lineTo(x, topBodyY + 11);
+        ctx.lineTo(x - 3.5, topBodyY + 6.5);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Stethoscope around Talia's neck
+      if (app.prop === "stethoscope") {
+        ctx.strokeStyle = "#cbd8e3";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, topBodyY + 2.5, 5, 0.15 * Math.PI, 0.85 * Math.PI);
+        ctx.stroke();
+        ctx.fillStyle = "#ffd970";
+        ctx.beginPath();
+        ctx.arc(x, topBodyY + 7.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Head
+      ctx.fillStyle = c.skin;
+      ctx.beginPath();
+      ctx.arc(x, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 5. Hair (front/top)
+      if (app.hair && !isGuardian) {
+        ctx.fillStyle = app.hair;
+        if (app.hairStyle === "bun") {
+          ctx.beginPath();
+          ctx.arc(x, headY - headR - 1.5, 4.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(x, headY - 1.5, headR + 0.5, Math.PI, Math.PI * 2);
+          ctx.fill();
+        } else if (app.hairStyle === "curly") {
+          for (let k = -2; k <= 2; k++) {
+            ctx.beginPath();
+            ctx.arc(x + k * 3.1, headY - 5.2 + Math.abs(k) * 0.9, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (app.hairStyle === "spiky") {
+          ctx.beginPath();
+          ctx.moveTo(x - 7.5, headY - 2);
+          ctx.lineTo(x - 6, headY - 8.5);
+          ctx.lineTo(x - 2, headY - 5.5);
+          ctx.lineTo(x + 1, headY - 9.5);
+          ctx.lineTo(x + 4, headY - 5.5);
+          ctx.lineTo(x + 7.5, headY - 8);
+          ctx.lineTo(x + 7.5, headY - 1);
+          ctx.closePath();
+          ctx.fill();
+        } else if (app.hairStyle === "wavy") {
+          ctx.beginPath();
+          ctx.arc(x, headY - 1.5, headR + 0.8, Math.PI * 0.92, Math.PI * 2.08);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(x - 6.8, headY + 1.5, 2.8, 0, Math.PI * 2);
+          ctx.arc(x + 6.8, headY + 1.5, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (app.hairStyle === "braid") {
+          ctx.beginPath();
+          ctx.arc(x, headY - 1.5, headR + 0.5, Math.PI, Math.PI * 2);
+          ctx.fill();
+          // Braided plait cascading down left shoulder
+          for (let b = 0; b < 3; b++) {
+            ctx.beginPath();
+            ctx.arc(x - 6.5 - b * 0.6, headY + 3 + b * 3.4, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, headY - 1.5, headR + 0.5, Math.PI, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // 6. Facial features (beards, eyes, glasses, eyepatch, cheeks, expression)
+      if (app.beard === "braided") {
+        ctx.fillStyle = app.hair || "#7a6e65";
+        ctx.beginPath();
+        ctx.moveTo(x - 6.5, headY + 2);
+        ctx.lineTo(x - 3.5, headY + 10);
+        ctx.lineTo(x, headY + 7.5);
+        ctx.lineTo(x + 3.5, headY + 10);
+        ctx.lineTo(x + 6.5, headY + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#e6b85c";
+        ctx.fillRect(x - 4.5, headY + 7, 2.2, 1.5);
+        ctx.fillRect(x + 2.3, headY + 7, 2.2, 1.5);
+      } else if (app.beard === "scruffy") {
+        ctx.fillStyle = app.hair || "#3d3c42";
+        ctx.beginPath();
+        ctx.arc(x, headY + 2.5, 6.2, 0.1 * Math.PI, 0.9 * Math.PI);
+        ctx.fill();
+      }
+
+      // Rosy cheeks / freckles / ink smudge
+      if (app.cheeks) {
+        ctx.fillStyle = "rgba(255, 118, 138, 0.55)";
+        ctx.beginPath();
+        ctx.arc(x - 4.6, headY + 1.8, 1.6, 0, Math.PI * 2);
+        ctx.arc(x + 4.6, headY + 1.8, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (app.inkSmudge) {
+        ctx.fillStyle = "#262230";
+        ctx.fillRect(x + 3.5, headY + 1.8, 1.8, 1.3);
+      }
+
+      // Eyes
+      ctx.fillStyle = isGuardian ? c.trim : "#1a1c26";
+      if (app.eyepatch) {
+        ctx.strokeStyle = "#161820";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x - 6.5, headY - 3);
+        ctx.lineTo(x + 5, headY + 1.5);
+        ctx.stroke();
+        ctx.fillStyle = "#161820";
+        ctx.beginPath();
+        ctx.arc(x - 2.8, headY - 0.5, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#1a1c26";
+        ctx.fillRect(x + 1.8, headY - 1.2, 2.1, 2.2);
+      } else {
+        ctx.fillRect(x - 3.6, headY - 1.2, 2.1, 2.2);
+        ctx.fillRect(x + 1.5, headY - 1.2, 2.1, 2.2);
+      }
+
+      if (app.eyebrows === "bushy") {
+        ctx.fillStyle = app.hair || "#6b6159";
+        ctx.fillRect(x - 5.2, headY - 3.4, 4, 1.6);
+        ctx.fillRect(x + 1.2, headY - 3.4, 4, 1.6);
+      }
+
+      if (app.glasses === "round") {
+        ctx.strokeStyle = "#f0c869";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(x - 2.7, headY - 0.2, 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + 2.7, headY - 0.2, 2.6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (app.thirdEye) {
+        ctx.fillStyle = app.thirdEye;
+        ctx.beginPath();
+        ctx.arc(x, headY - 4.2, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 7. Distinct Headwear
+      if (app.headwear === "circlet") {
+        ctx.strokeStyle = "#ffe184";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(x - 6.5, headY - 4);
+        ctx.lineTo(x + 6.5, headY - 4);
+        ctx.stroke();
+        ctx.fillStyle = "#fff4bd";
+        ctx.beginPath();
+        ctx.arc(x, headY - 5.2, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.headwear === "herb_cap") {
+        ctx.fillStyle = "#2d705c";
+        ctx.beginPath();
+        ctx.arc(x, headY - 3.5, 8.2, Math.PI, Math.PI * 2);
+        ctx.fill();
+        // Cute bright leaf sprout on top!
+        ctx.fillStyle = "#7cf29c";
+        ctx.beginPath();
+        ctx.ellipse(x + 2, headY - 12.2, 4, 2, -0.45, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.headwear === "bandana") {
+        ctx.fillStyle = "#c98948";
+        ctx.fillRect(x - 7.5, headY - 6.5, 15, 3.5);
+        ctx.fillRect(x + 6.5, headY - 5.5, 3.5, 5);
+      } else if (app.headwear === "hairpin") {
+        ctx.strokeStyle = "#ffd970";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, headY - 7.5);
+        ctx.lineTo(x + 10, headY - 11.5);
+        ctx.stroke();
+        ctx.fillStyle = "#fff2a8";
+        ctx.beginPath();
+        ctx.arc(x + 10, headY - 11.5, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.headwear === "tricorn") {
+        ctx.fillStyle = "#232636";
+        ctx.beginPath();
+        ctx.moveTo(x - 12, headY - 4.5);
+        ctx.lineTo(x, headY - 13.5);
+        ctx.lineTo(x + 12, headY - 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "#f0b85c";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 11, headY - 4.8);
+        ctx.lineTo(x + 11, headY - 4.8);
+        ctx.stroke();
+      } else if (app.headwear === "headband") {
+        ctx.fillStyle = "#f4f9fc";
+        this.roundRect(ctx, x - 6, headY - 9.5, 12, 4.5, 2);
+        ctx.fill();
+        ctx.fillStyle = "#e04f5f";
+        ctx.fillRect(x - 2, headY - 7.8, 4, 1.3);
+        ctx.fillRect(x - 0.65, headY - 9.1, 1.3, 4);
+      } else if (app.headwear === "moon_veil") {
+        ctx.fillStyle = c.hood;
+        ctx.beginPath();
+        ctx.arc(x, headY - 2, headR + 1.4, Math.PI * 0.92, Math.PI * 2.08);
+        ctx.fill();
+        ctx.strokeStyle = "#7cf7ff";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x, headY - 7.2, 3, 0.25 * Math.PI, 1.35 * Math.PI);
+        ctx.stroke();
+      } else if (app.headwear === "feathered_beret") {
+        ctx.fillStyle = "#7d2c63";
+        ctx.beginPath();
+        ctx.ellipse(x - 1, headY - 6.8, 9.2, 4.2, -0.18, 0, Math.PI * 2);
+        ctx.fill();
+        // Jaunty golden feather!
+        ctx.strokeStyle = "#ffe070";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x + 4, headY - 7);
+        ctx.quadraticCurveTo(x + 10, headY - 14, x + 12, headY - 12);
+        ctx.stroke();
+      } else if (app.headwear === "cap") {
+        ctx.fillStyle = "#c98b3e";
+        ctx.beginPath();
+        ctx.arc(x, headY - 3.2, 7.6, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillRect(x - 2, headY - 5, 10.5, 2.5);
+      } else if (app.headwear === "goggles") {
+        ctx.fillStyle = "#c98f3c";
+        ctx.fillRect(x - 7.5, headY - 6.5, 15, 2.5);
+        ctx.fillStyle = "#7df2ff";
+        ctx.strokeStyle = "#e6b85c";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(x - 3.3, headY - 5.5, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + 3.3, headY - 5.5, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (app.headwear === "star_halo") {
+        ctx.strokeStyle = "#ffe58a";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(x, headY - 12.5, 8.5, 2.8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = "#fff9cc";
+        ctx.beginPath();
+        ctx.arc(x, headY - 15.2, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.headwear === "bone_helm") {
+        ctx.fillStyle = c.hood;
+        ctx.beginPath();
+        ctx.arc(x, headY - 1.5, headR + 1, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#f7f0df";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 5, headY - 6);
+        ctx.lineTo(x - 10, headY - 14);
+        ctx.moveTo(x + 5, headY - 6);
+        ctx.lineTo(x + 10, headY - 14);
+        ctx.stroke();
+      } else if (app.headwear === "coral_crown") {
+        ctx.fillStyle = "#ffd27a";
+        ctx.beginPath();
+        ctx.moveTo(x - 7, headY - 5);
+        ctx.lineTo(x - 8, headY - 13);
+        ctx.lineTo(x - 3, headY - 8);
+        ctx.lineTo(x, headY - 15);
+        ctx.lineTo(x + 3, headY - 8);
+        ctx.lineTo(x + 8, headY - 13);
+        ctx.lineTo(x + 7, headY - 5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (app.headwear === "lightning_crown") {
+        ctx.strokeStyle = "#88ffff";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, headY - 5);
+        ctx.lineTo(x - 4, headY - 14);
+        ctx.lineTo(x, headY - 8);
+        ctx.lineTo(x + 4, headY - 15);
+        ctx.lineTo(x + 7, headY - 5);
+        ctx.stroke();
+      }
+
+      // 8. Signature Handheld Prop
+      const px = x + shoulderW + 4.5;
+      const py = topBodyY + 6;
+      if (app.prop === "lantern_staff") {
+        ctx.strokeStyle = "#7a5230";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px, bottomY);
+        ctx.lineTo(px, headY - 6);
+        ctx.stroke();
+        ctx.fillStyle = "#ffe580";
+        ctx.beginPath();
+        ctx.arc(px, headY - 6, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        lightSources.push({ x: px, y: headY - 6, r: 78, color: "rgba(255, 224, 128, 0.36)" });
+      } else if (app.prop === "potion_flask") {
+        ctx.fillStyle = "#57f2c8";
+        ctx.beginPath();
+        ctx.arc(px, py + 2, 4.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#d4fff2";
+        ctx.fillRect(px - 1.5, py - 4, 3, 3);
+        lightSources.push({ x: px, y: py + 2, r: 52, color: "rgba(87, 242, 200, 0.28)" });
+      } else if (app.prop === "tome") {
+        ctx.fillStyle = "#8a3d3d";
+        this.roundRect(ctx, px - 3, py - 3, 8, 10, 1.5);
+        ctx.fill();
+        ctx.fillStyle = "#ffe58a";
+        ctx.fillRect(px - 1, py - 1, 4, 1.5);
+      } else if (app.prop === "mallet") {
+        ctx.strokeStyle = "#78502e";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px - 1, bottomY - 2);
+        ctx.lineTo(px + 2, headY - 3);
+        ctx.stroke();
+        ctx.fillStyle = "#9aa2a8";
+        this.roundRect(ctx, px - 3, headY - 7, 10, 5.5, 1.5);
+        ctx.fill();
+      } else if (app.prop === "quill") {
+        ctx.strokeStyle = "#ffe082";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px - 2, py + 5);
+        ctx.quadraticCurveTo(px + 5, py - 4, px + 3, headY - 6);
+        ctx.stroke();
+      } else if (app.prop === "spyglass") {
+        ctx.strokeStyle = "#f0b85c";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(px - 2, py + 4);
+        ctx.lineTo(px + 4, py - 6);
+        ctx.stroke();
+      } else if (app.prop === "orb" || app.prop === "spark_orb") {
+        const orbY = py - 2 + Math.sin(this.elapsed * 4.5) * 2.5;
+        ctx.fillStyle = "#7cf7ff";
+        ctx.beginPath();
+        ctx.arc(px + 1, orbY, 4.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.beginPath();
+        ctx.arc(px, orbY - 1.3, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (app.prop === "coin_pouch") {
+        ctx.fillStyle = "#f0b840";
+        ctx.beginPath();
+        ctx.arc(px, py + 2, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fff5b8";
+        ctx.fillRect(px - 1.5, py - 3, 3, 2);
+      } else if (app.prop === "chisel") {
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(px - 1, py + 4);
+        ctx.lineTo(px + 3, py - 5);
+        ctx.stroke();
+      } else if (app.prop === "compass") {
+        ctx.fillStyle = "#f2b872";
+        ctx.beginPath();
+        ctx.arc(px + 1, py + 1, 4.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#1d2b44";
+        ctx.beginPath();
+        ctx.arc(px + 1, py + 1, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ff6b6b";
+        ctx.fillRect(px + 0.5, py - 1.2, 1.2, 2.5);
+      } else if (app.prop === "astrolabe") {
+        const spin = this.elapsed * 2;
+        ctx.strokeStyle = "#ffe58a";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(px + 2, py - 2, 5.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(px + 2, py - 2, 5.2, 2, spin, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (app.prop === "rune_shield") {
+        ctx.fillStyle = "#e8e0cf";
+        ctx.strokeStyle = "#f5d782";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px + 1, py - 6);
+        ctx.lineTo(px + 7, py - 2);
+        ctx.lineTo(px + 1, py + 8);
+        ctx.lineTo(px - 5, py - 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (app.prop === "trident") {
+        ctx.strokeStyle = "#ffd27a";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + 1, bottomY);
+        ctx.lineTo(px + 1, headY - 6);
+        ctx.moveTo(px - 3, headY - 2);
+        ctx.lineTo(px - 3, headY - 7);
+        ctx.moveTo(px + 5, headY - 2);
+        ctx.lineTo(px + 5, headY - 7);
+        ctx.stroke();
       }
     }
 
