@@ -11,7 +11,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
   <link rel="apple-touch-icon" href="assets/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261209f" />
+  <link rel="stylesheet" href="css/styles.css?v=20261209g" />
 </head>
 <body>
   <!-- ================= SCREEN 1: QUESTIONS & DECK SETUP ================= -->
@@ -453,7 +453,10 @@
       <div class="encounter-header">
         <div id="enc-portrait" class="npc-portrait" aria-hidden="true"></div>
         <div class="enc-speaker-info">
-          <h3 id="enc-npc-name">Elder Veyra</h3>
+          <div class="enc-speaker-title-row">
+            <h3 id="enc-npc-name">Elder Veyra</h3>
+            <span id="enc-npc-trait" class="pill pill-muted enc-trait-pill" hidden></span>
+          </div>
           <p id="enc-npc-title" class="enc-npc-title">Keeper of Crossroads Haven</p>
         </div>
         <div class="enc-header-right">
@@ -628,9 +631,12 @@
   <div id="shop-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-label="Merchant Pip's Boutique">
     <div class="codex-card shop-card">
       <div class="codex-header">
-        <div>
-          <h2>🛍 Merchant Pip's Boutique</h2>
-          <p id="shop-subtitle" class="muted">Spend Gold Coins earned from mastering cards &amp; chests!</p>
+        <div class="shop-header-speaker">
+          <div id="shop-pip-portrait" class="npc-portrait shop-pip-portrait" aria-hidden="true"></div>
+          <div>
+            <h2>🛍 Merchant Pip's Boutique</h2>
+            <p id="shop-subtitle" class="muted">Spend Gold Coins earned from mastering cards &amp; chests!</p>
+          </div>
         </div>
         <div class="enc-header-right">
           <span id="shop-coins-pill" class="pill pill-gold">🪙 0 Coins</span>
@@ -662,12 +668,12 @@
     </div>
   </div>
 
-  <script defer src="js/fallbackBank.js?v=20261209f"></script>
-  <script defer src="js/noteAnalyzer.js?v=20261209f"></script>
-  <script defer src="js/ankiImporter.js?v=20261209f"></script>
-  <script defer src="js/worldData.js?v=20261209f"></script>
-  <script defer src="js/audio.js?v=20261209f"></script>
-  <script defer src="js/engine.js?v=20261209f"></script>
-  <script defer src="js/main.js?v=20261209f"></script>
+  <script defer src="js/fallbackBank.js?v=20261209g"></script>
+  <script defer src="js/noteAnalyzer.js?v=20261209g"></script>
+  <script defer src="js/ankiImporter.js?v=20261209g"></script>
+  <script defer src="js/worldData.js?v=20261209g"></script>
+  <script defer src="js/audio.js?v=20261209g"></script>
+  <script defer src="js/engine.js?v=20261209g"></script>
+  <script defer src="js/main.js?v=20261209g"></script>
 </body>
 </html>
